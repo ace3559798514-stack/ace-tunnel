@@ -48,4 +48,8 @@ go test -mod=readonly -tags "$tags" ./transport
 
 This is an independent transport implementation for review. The repository does not include an account service, production profiles or a client installer. Official sing-box clients would need an integration in the core.
 
-The project has not selected a license for original ACE code. Third-party components retain their own licenses and notices. See [attribution](THIRD_PARTY.md).
+## License
+
+The original ACE source code in this repository is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (`GPL-3.0-or-later`). It is provided without warranty.
+
+[Third-party components](THIRD_PARTY.md) retain their own licenses and copyright notices.

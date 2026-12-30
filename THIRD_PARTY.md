@@ -9,4 +9,4 @@ The source tree includes local copies of selected files from two Pion projects f
 
 The [native module](native/go.mod) references external packages including WebSocket, sing and smux. The [comparison module](comparator/go.mod) imports the Hysteria 2 client and server via `github.com/apernet/hysteria/core/v2 v2.14.1`. That dependency supplies only the comparison peer. The historical local module name `acevpn.local/hy2` resolves to [native](native), which implements the ACE side.
 
-The Go manifests and checksums identify the other module dependencies. Each dependency retains its own license. No project-wide license has been selected for the original ACE source.
+The Go manifests and checksums identify the other module dependencies. Each dependency retains its own license and copyright notices. The [GPL-3.0-or-later grant](README.md#license) applies to original ACE source code.
