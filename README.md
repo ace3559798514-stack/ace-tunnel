@@ -4,17 +4,21 @@ A Go transport for networks where a successful handshake can still lead to a sta
 
 [Design notes](PROTOCOL.md) · [Client and server API](native/fusionnet) · [Benchmark method](benchmarks/README.md) · [Trial data](benchmarks/windows-single.csv)
 
+## Singapore VPS and benchmark setup
+
+Our Singapore node runs Debian on a small KVM VPS with **1 vCPU and 512 MiB of RAM**. The comparison below ran entirely on a Windows 11 PC. Both peers used IPv6 loopback, so the VPS carried none of the test traffic. [Hardware and CPU accounting](benchmarks/README.md#test-host-and-singapore-vps)
+
 ## Single-stream result against stock Hysteria 2
 
-On Windows IPv6 loopback, ACE delivered **10.10% more throughput** and used **10.16% less server CPU time per GiB** in an unpaced, single-connection transfer.
+In this unpaced, single-connection test, ACE delivered **10.10% more throughput** and used **10.16% less server CPU time per GiB**.
 
 | Metric | Stock Hysteria 2 core v2.14.1 | ACE |
 |---|---:|---:|
 | Payload throughput | 330.10 Mbps | **363.44 Mbps** |
 | Server CPU seconds per GiB | 24.0000 | **21.5625** |
-| Server CPU use, one core equivalent | 92.23% | **91.23%** |
+| Local server process, % of one logical CPU | 92.23% | **91.23%** |
 
-Each side completed two 128 MiB transfers on the same PC. This selected workload measures local transport overhead. Results vary with concurrency and pacing. These figures do not predict internet throughput, whole-machine load or battery life.
+The **91.23%** figure means the local ACE server process averaged 0.912 CPU seconds per second of transfer. Each implementation completed two 128 MiB transfers. Actual VPS load depends on the machine, network and workload.
 
 **Check the numbers** with `python benchmarks/recalculate.py`. The [Windows harness](comparator/main.go) runs both implementations locally without an account or a live node.
 

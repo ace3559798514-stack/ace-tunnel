@@ -2,9 +2,20 @@
 
 The question for this test was how much server CPU time each transport needed to deliver the same number of bytes over one unpaced connection. The reference is the stock [Hysteria 2 Go core](https://github.com/apernet/hysteria) pinned to v2.14.1 in [go.mod](../comparator/go.mod).
 
+## Test host and Singapore VPS
+
+| Environment | Hardware and OS | Role |
+|---|---|---|
+| Benchmark PC | Windows 11, 4 physical cores, 8 logical processors | Ran the client and server as separate processes over IPv6 loopback |
+| Singapore VPS | Debian x86-64 on KVM, 1 vCPU, 512 MiB RAM | Separate ACE deployment, outside the benchmark |
+
+On 30 December 2026 the VPS reported an Intel Xeon E-2236 at 3.40 GHz. This guest-visible model does not establish dedicated access to a physical core. Linux reported 512 MiB of online memory through `lsmem` and about 457 MiB of usable RAM through `MemTotal`.
+
+The percentages use one logical processor as the denominator. For ACE, 5.390625 server CPU seconds divided by 5.908827 elapsed seconds gives **91.23% of one logical CPU**. Only the local server process contributed to that counter. The test measured neither total PC load nor VPS utilization.
+
 ## Trial data
 
-Windows, 30 December 2026. Both peers ran on one computer over IPv6 loopback. Each protocol used one connection, one stream and the same synthetic memory source. The order reverses halfway through to reduce ordering effects.
+On 30 December 2026, each protocol used one connection, one stream and the same synthetic memory source. The order reversed halfway through to reduce ordering effects.
 
 | Order | Transport | MiB | Elapsed seconds | Server CPU seconds |
 |---:|---|---:|---:|---:|
