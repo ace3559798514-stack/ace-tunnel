@@ -62,6 +62,16 @@ The separate Singapore deployment used a Debian x86-64 KVM VPS with **1 vCPU and
 
 Recalculate the table with `python benchmarks/recalculate.py` using the [four trial records](benchmarks/windows-single.csv). See the [hardware and CPU accounting](benchmarks/README.md#test-host-and-singapore-vps) and [Windows harness](comparator/main.go) for the method.
 
+## Acknowledgments
+
+Thank you to the maintainers and contributors of the projects behind ACE Tunnel.
+
+* **[Hysteria 2 (HY2)](https://github.com/HyNetworks/hysteria)** provided the starting point for our pacing experiments. We ported three controls developed for our modified HY2 build into [ACE's sender](transport/hy2_model.go). Only the [Windows benchmark](comparator/main.go) imports the stock HY2 client and server (core v2.14.1). The ACE core and outbound adapter run without HY2.
+* **[Pion DTLS](https://github.com/pion/dtls) and [Pion Transport](https://github.com/pion/transport)** supply the source we adapted for the UDP path. **[Pion Logging](https://github.com/pion/logging)** provides the logging interfaces.
+* **[smux](https://github.com/xtaci/smux)**, through [SagerNet's fork](https://github.com/SagerNet/smux), multiplexes streams. **[Coder WebSocket](https://github.com/coder/websocket)** carries the optional WebSocket path. The separate [outbound adapter](adapter/README.md) uses **[sing](https://github.com/SagerNet/sing)** and **[sing-box](https://github.com/SagerNet/sing-box)**.
+
+We also thank the **[Go](https://go.dev/)** community and the maintainers of the supporting libraries. [Code origins, versions, changes and license notices](THIRD_PARTY.md) describe each use in more detail.
+
 ## Project identity
 
 ACE Tunnel by ACExia is an independent open-source project. Hysteria, sing-box and GitHub are not affiliated with this project and do not endorse it. Third-party names and logos belong to their respective owners.

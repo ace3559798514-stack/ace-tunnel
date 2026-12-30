@@ -1,5 +1,27 @@
 # Third-party components
 
+Thank you to the maintainers and contributors of these projects. This inventory distinguishes code in the source tree, libraries imported by the transport, and software used by the integration and benchmark tools.
+
+## Hysteria 2 and ACE pacing
+
+We thank Toby and the [Hysteria 2 (HY2) contributors](https://github.com/HyNetworks/hysteria) for their congestion-control work and for the Go implementation used in our comparisons.
+
+* **Pacing lineage.** We developed three controls in a modified HY2 research build called v43s. We ported them into [`transport/hy2_model.go`](transport/hy2_model.go). `v43Peak` responds to queue pressure and loss, `v43Burst` adjusts the permitted burst duration, and `v43Shape` pairs a bandwidth probe with a lower sending rate. The fallback gain cycle follows the BBR probe cycle used in [HY2's BBR sender](https://github.com/HyNetworks/hysteria/blob/9e099131c474a699d2c310bab676d0d717c497f0/core/internal/congestion/bbr/bbr_sender.go#L45-L51). [ACE's feedback loop](transport/fusion.go) applies these controls to ACE delivery and acknowledgment measurements. It does not start an inner HY2 or QUIC connection.
+* **Direct use of upstream code.** The [Windows comparator](comparator/main.go) imports the stock Hysteria client and server from [`github.com/apernet/hysteria/core/v2 v2.14.1`](comparator/go.mod). It creates the reference endpoints with `client.NewClient` and `server.NewServer`. Its QUIC dependency comes through the comparator's module graph. Neither the [ACE core](go.mod) nor the [outbound adapter](adapter/go.mod) imports Hysteria. See the [HY2 core MIT notice](notices/hysteria-core-v2.14.1.txt) (Copyright 2023 Toby) and [benchmark scope](benchmarks/README.md).
+
+## Runtime and integration credits
+
+| Upstream project | Where ACE uses it | Source or notice |
+|---|---|---|
+| [Pion Logging](https://github.com/pion/logging) v0.2.4 | Logging interfaces for the embedded Pion implementation | [DTLS configuration](deps/pion-dtls/config.go) · [Notice](notices/pion-logging-v0.2.4.txt) |
+| [smux by xtaci](https://github.com/xtaci/smux), through [SagerNet's fork](https://github.com/SagerNet/smux) v1.5.50-sing-box-mod.1 | Multiplexing logical streams on a connection | [Flow layer](native/fusionnet/flow.go) · [Notice](notices/smux-v1.5.50-sing-box-mod.1.txt) |
+| [Coder WebSocket](https://github.com/coder/websocket) v1.8.14 | Optional WebSocket transport | [WebSocket gateway](native/fusionnet/gateway.go) · [Notice](notices/coder-websocket-v1.8.14.txt) |
+| [anet](https://github.com/wlynxg/anet) v0.0.5 | Network interface enumeration in Pion Transport | [Network interface code](deps/pion-transport/stdnet/net.go) · [Notice](notices/anet-v0.0.5.txt) |
+| [Go](https://go.dev/) and [Go network packages](https://pkg.go.dev/golang.org/x/net) | Standard library including TCP/TLS, and the `x/crypto`, `x/net`, `x/sys` and `x/time` packages | [TCP transport](native/fusionnet/tcp.go) · [Module versions](go.mod) |
+| [SagerNet sing](https://github.com/SagerNet/sing) and [sing-box](https://github.com/SagerNet/sing-box) v1.14.3 | The separate downstream adapter uses sing networking types and the sing-box outbound API. The core also has an indirect dependency on sing through smux. | [Adapter code](adapter/outbound.go) · [Version pins](adapter/go.mod) |
+
+The notices linked above reproduce the corresponding modules' license files. The embedded Pion source and its file-level notices are detailed below. The module manifests and checksums list additional transitive dependencies.
+
 ACE includes selected source files from two Pion projects. The [root module](go.mod) builds these packages under `github.com/ace3559798514-stack/ace-tunnel/deps/`. Their imports use repository-local paths, so consuming the core does not require a global replacement of either upstream Pion module.
 
 ## Embedded source and notices
@@ -37,7 +59,7 @@ The [native DTLS configuration](native/fusionnet/paths.go) selects certificate-b
 
 ## Go versions and dependency pins
 
-The core and the downstream adapter declare Go 1.25.5. The reference comparator uses Go 1.26.0 to match the [Hysteria core release](https://github.com/apernet/hysteria/tree/core/v2.14.1/core). It never enters the core or adapter build.
+The core and the downstream adapter declare Go 1.25.5. The reference comparator uses Go 1.26.0 to match the [Hysteria core release](https://github.com/HyNetworks/hysteria/tree/9e099131c474a699d2c310bab676d0d717c497f0/core). It never enters the core or adapter build.
 
 The adapter targets the tagged sing-box v1.14.3 release. Its `github.com/sagernet/sing` pseudo-version and the `smux` fork tag match the [upstream module manifest](https://github.com/SagerNet/sing-box/blob/v1.14.3/go.mod). The comparator retains Hysteria's exact `github.com/apernet/quic-go` pseudo-version. These dependency pins keep the builds aligned with the released integrations. No build fetches a moving branch.
 
