@@ -1,4 +1,4 @@
-# ACE Tunnel by ACExia
+# ACE Tunnel by AceXia
 
 ACE Tunnel is a Go transport for TCP streams and UDP datagrams on lossy networks. A node can complete a handshake and still struggle to return application data. ACE checks the return path before sending a one-use ticket, then distributes new flows across up to three verified connections on the same node. Each established flow stays on its original connection.
 
@@ -74,7 +74,7 @@ We also thank the **[Go](https://go.dev/)** community and the maintainers of the
 
 ## Project identity
 
-ACE Tunnel by ACExia is an independent open-source project. Hysteria, sing-box and GitHub are not affiliated with this project and do not endorse it. Third-party names and logos belong to their respective owners.
+ACE Tunnel by AceXia is an independent open-source project. Hysteria, sing-box and GitHub are not affiliated with this project and do not endorse it. Third-party names and logos belong to their respective owners.
 
 ## License
 
