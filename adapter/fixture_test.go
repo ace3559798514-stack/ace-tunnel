@@ -21,9 +21,7 @@ import (
 	"github.com/ace3559798514-stack/ace-tunnel/native/fusionnet"
 )
 
-// This fixture creates an already admitted client. Both TLS and the TCP
-// exit use net.Pipe. The UDP exit and resolver only exchange memory values.
-func admitted(t *testing.T, exit fusionnet.Exit) *fusionnet.Client {
+func fixtureEndpoint(t *testing.T) (fusionnet.EndpointConfig, tls.Certificate) {
 	t.Helper()
 	const host = "node.example.invalid"
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -45,9 +43,17 @@ func admitted(t *testing.T, exit fusionnet.Exit) *fusionnet.Client {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cert)
+	ep := fusionnet.EndpointConfig{ServerName: host, FirstPort: 24430, RootCAs: roots}
+	return ep, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+// This fixture creates an already admitted client. Both TLS and the TCP
+// exit use net.Pipe. The UDP exit and resolver only exchange memory values.
+func admitted(t *testing.T, exit fusionnet.Exit) *fusionnet.Client {
+	t.Helper()
+	ep, cert := fixtureEndpoint(t)
 	ctx, stop := context.WithTimeout(t.Context(), 15*time.Second)
 	t.Cleanup(stop)
-	ep := fusionnet.EndpointConfig{ServerName: host, FirstPort: 11807, RootCAs: roots}
 	ticket := strings.Repeat("A", 43)
 	var claimed atomic.Bool
 	server, err := fusionnet.NewAcceptorForEndpoint(ctx, func(token string) (context.Context, fusionnet.Exit, func(), error) {
@@ -60,7 +66,7 @@ func admitted(t *testing.T, exit fusionnet.Exit) *fusionnet.Client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { server.Close() })
-	config, err := server.TCPServerConfig(tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key})
+	config, err := server.TCPServerConfig(cert)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +75,7 @@ func admitted(t *testing.T, exit fusionnet.Exit) *fusionnet.Client {
 		t.Fatal(err)
 	}
 	offer := fusionnet.Candidate{
-		Address: netip.MustParseAddrPort("127.0.0.1:11807"), Network: "tcp4",
+		Address: netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(ep.FirstPort)), Network: "tcp4",
 		OpenTCP: func(context.Context, string, netip.AddrPort) (net.Conn, error) {
 			left, right := net.Pipe()
 			go func() {

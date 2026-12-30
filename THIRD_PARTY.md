@@ -35,6 +35,12 @@ github.com/pion/transport/v5 v5.0.0 h1:XWdfCnG6oLaTp07Sr4lbyWVs+MXuaD3eggUsSn6LK
 
 The [native DTLS configuration](native/fusionnet/paths.go) selects certificate-based ECDHE suites with ECDSA or RSA authentication and AES-128-GCM-SHA256. TCP uses Go's `crypto/tls`. The comparison documents file provenance and implementation changes. Its scope excludes security auditing, cryptographic equivalence and compatibility testing with an unmodified Pion checkout.
 
+## Go versions and dependency pins
+
+The core and the downstream adapter declare Go 1.25.5. The reference comparator uses Go 1.26.0 to match the [Hysteria core release](https://github.com/apernet/hysteria/tree/core/v2.14.1/core). It never enters the core or adapter build.
+
+The adapter targets the tagged sing-box v1.14.3 release. Its `github.com/sagernet/sing` pseudo-version and the `smux` fork tag match the [upstream module manifest](https://github.com/SagerNet/sing-box/blob/v1.14.3/go.mod). The comparator retains Hysteria's exact `github.com/apernet/quic-go` pseudo-version. These dependency pins keep the builds aligned with the released integrations. No build fetches a moving branch.
+
 ## Other Go dependencies
 
 * The [core manifest](go.mod) and [checksums](go.sum) cover external dependencies including WebSocket, smux, Pion logging and Go extension packages.

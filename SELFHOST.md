@@ -45,6 +45,10 @@ Replace the example endpoint with the trusted issuer for the configured node. Th
 
 The wire request is an empty `POST /v1/ticket` with one `Authorization: Bearer <secret>` header. A 200 response carries exactly 43 ASCII bytes without a newline and sets `Cache-Control: no-store`. Denial returns 403. Capacity exhaustion returns 429. Never reuse a ticket after a failed or uncertain dial.
 
+## Bind a downstream sing-box outbound
+
+Use the [tag binding helper](adapter/README.md#self-hosted-tag-bindings) to connect the issuer to the native selector. Each static tag names one profile approved by the host. Only the host can pick the credential, issuer, node certificate identity, socket openers and candidate addresses. An unrecognized tag fails before any HTTPS request.
+
 ## Lifetime and limits
 
 * A ticket can be claimed once by a complete connection group within `TicketTTL` (up to one minute). A claim at the active limit also consumes it. Unclaimed tickets expire automatically and issuance prunes expired entries.

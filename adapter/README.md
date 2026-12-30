@@ -21,6 +21,37 @@ Call this once before parsing configurations with that registry. `Register` reje
 
 The host callback receives a session context and the configured tag. Concurrent callers share the first acquisition. A rejection remains in effect until an explicit reset. Canceling one dial abandons its pending stream and closes a late result. A successful connection outlives its dial context. The provider must honor cancellation, including when all waiters abandon acquisition. `Reset` and the sing-box network update hook retire the session. The next flow needs a fresh authorized client. `Close`, host cancellation and sing-box scope cleanup permanently retire the outbound.
 
+## Self-hosted tag bindings
+
+For a static configuration, the host can use `NewSelfHostedProvider` instead of implementing its own ticket exchange. Keep the credential in protected host storage. Bind its HTTPS issuer, the [node selector](../ENDPOINTS.md) and the allowed sockets to one explicit outbound tag. The outbound cannot supply a different issuer or certificate name.
+
+```json
+{
+  "type": "ace-tunnel",
+  "tag": "edge-one",
+  "extended_udp": true
+}
+```
+
+After loading the [self-hosted issuer](../SELFHOST.md) and preparing the node's candidates, register the binding before loading this JSON.
+
+```go
+provider, err := ace.NewSelfHostedProvider(map[string]ace.SelfHostedNode{
+    "edge-one": {
+        Issuer: issuer, Selector: selector, Candidates: offers,
+        Mode: "auto", Demand: 1,
+    },
+})
+if err != nil {
+    return err
+}
+return ace.Register(registry, provider)
+```
+
+A binding requires an explicit selector from `fusionnet.NewSelector`. The provider snapshots the allowed offers at setup and checks each tag before contacting the issuer. Acquisition uses one ticket and one fresh selector. Repeated flows share the admitted session. On a network change, the next acquisition gets another ticket. Replace the bindings when rotating node configuration or credentials. Socket callbacks must enforce the active network policy on every call.
+
+See the [compilable host example](example_test.go) and the [loopback integration test](selfhost_test.go). The example assumes a downstream build with ACE registered. A stock client cannot load the example outbound. Only set `extended_udp` when the node permits operation 4.
+
 ## Flow behavior
 
 * Public IPv4 uses baseline operations 1 and 2 by default. IPv6 and ASCII DNS names select 3 and 4. The node must opt into the relevant families and supply its own resolver. Use plain `tcp` or `udp` for names because the wire has no family hint for a DNS lookup.
@@ -40,4 +71,4 @@ go vet -mod=readonly ./...
 go mod verify
 ```
 
-The first build may fetch public Go dependencies. With those cached, set `GOPROXY=off` for offline tests. The registry, admission, TLS, multiplexing and metering run in process. All test transports use memory pipes and test exits. No test requires external DNS, a node or a real account. A separate host module must resolve the ACE parent module itself because Go does not inherit dependency replacements.
+The first build may fetch public Go dependencies. With those cached, set `GOPROXY=off` for offline tests. The tag binding test uses a temporary loopback HTTPS issuer, in-memory native connections and test exits. No test requires external DNS, a public node or a real account. A separate host module must resolve the ACE parent module itself because Go does not inherit dependency replacements.

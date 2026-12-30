@@ -19,7 +19,7 @@ The library provides the client and server transport. The embedding application 
 | Use the transport in Go | [Configure a node](ENDPOINTS.md). Call `fusionnet.NewSelector` on the client and `fusionnet.NewAcceptorForEndpoint` on the server. |
 | Run a small private issuer | [Self-hosted admission](SELFHOST.md). Share one in-memory provider between the HTTPS ticket handler and the acceptor for one principal on one node. |
 | Relay IPv4, IPv6 or DNS destinations | [Flow framing and destination policy](PROTOCOL.md#flows-and-destinations). Baseline flows use public IPv4. Extended operations require the server's explicit policy. |
-| Experiment with a downstream sing-box build | [Independent outbound example](adapter/README.md). Register the adapter in your own host and supply an authorized ACE client for each accepted tag. This repository does not ship an official sing-box integration. |
+| Integrate a downstream sing-box build | Register the [independent outbound adapter](adapter/README.md) with your own provider or a [static tag binding](adapter/README.md#self-hosted-tag-bindings). The adapter targets sing-box v1.14.3. Official client builds do not include it. |
 
 Import the native API as `github.com/ace3559798514-stack/ace-tunnel/native/fusionnet`. The [selector](native/fusionnet/automatic.go) chooses the connection group. [Flow assignment](native/fusionnet/group.go) places new streams, and [forwarding](native/fusionnet/flow.go) invokes the service's exit callbacks. The [link layer](loopback/fusion) and [transport](transport) implement delivery, pacing, acknowledgments and loss recovery for the datagram path.
 
@@ -35,7 +35,7 @@ go build -mod=readonly ./native/fusionnet ./selfhost
 go test -mod=readonly -count=1 -timeout=4m ./...
 ```
 
-A first build may download dependencies. The [adapter](adapter/README.md) and [Windows comparator](benchmarks/README.md#run-on-windows) have separate Go modules and their own build instructions. The root commands exclude both. Reserve the `fusionlab` build tag for isolated tests and the comparator.
+A first build may download dependencies. The [adapter](adapter/README.md) uses the same Go 1.25.5 minimum as the core. The isolated [Windows comparator](benchmarks/README.md#run-on-windows) needs Go 1.26.0 because the reference Hysteria module requires it. The root commands exclude these two nested modules. Reserve the `fusionlab` build tag for isolated tests and the comparator.
 
 ## Measurements
 

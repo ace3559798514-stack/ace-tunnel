@@ -526,18 +526,35 @@ func selectOffer(ctx context.Context, offers []Candidate, hint Choice, demand in
 func (s *Selector) Dial(ctx context.Context, offers []Candidate, mode, ticket string, demand int) (*Client, Choice, error) {
 	return s.dial(ctx, offers, mode, ticket, demand, nil)
 }
-func (s *Selector) dial(ctx context.Context, offers []Candidate, mode, ticket string, demand int, roots *x509.CertPool) (*Client, Choice, error) {
-	if !adaptivePaths || s == nil || ctx == nil || len(offers) < 1 || len(offers) > 4 || !ticketForm.MatchString(ticket) || demand < 0 || demand > maxFlows {
-		return nil, Choice{}, errPolicy
+
+// PrepareDial validates and snapshots the offers before an issuer is contacted.
+// Each invocation starts with a fresh selector, independent of any other
+// session or interface hints. Socket openers must be safe for concurrent use
+// and enforce the host's current route policy. No credentials are captured.
+func (s *Selector) PrepareDial(offers []Candidate, mode string, demand int) (func(context.Context, string) (*Client, Choice, error), error) {
+	if s == nil || s.endpoint == nil {
+		return nil, errPolicy
 	}
-	if ctx.Err() != nil {
-		return nil, Choice{}, ctx.Err()
+	available, err := s.availableOffers(offers, mode, demand)
+	if err != nil {
+		return nil, err
+	}
+	ep := s.endpoint
+	return func(ctx context.Context, ticket string) (*Client, Choice, error) {
+		fresh := &Selector{endpoint: ep}
+		return fresh.Dial(ctx, available, mode, ticket, demand)
+	}, nil
+}
+
+func (s *Selector) availableOffers(offers []Candidate, mode string, demand int) ([]Candidate, error) {
+	if !adaptivePaths || s == nil || len(offers) < 1 || len(offers) > 4 || demand < 0 || demand > maxFlows {
+		return nil, errPolicy
 	}
 	var available []Candidate
 	unique := map[string]bool{}
 	for _, o := range offers {
 		if !o.validFor(s.endpoint) || unique[o.Network] {
-			return nil, Choice{}, errPolicy
+			return nil, errPolicy
 		}
 		unique[o.Network] = true
 		o.endpoint = s.endpoint
@@ -546,7 +563,21 @@ func (s *Selector) dial(ctx context.Context, offers []Candidate, mode, ticket st
 		}
 	}
 	if len(available) == 0 {
+		return nil, errPolicy
+	}
+	return available, nil
+}
+
+func (s *Selector) dial(ctx context.Context, offers []Candidate, mode, ticket string, demand int, roots *x509.CertPool) (*Client, Choice, error) {
+	if ctx == nil || !ticketForm.MatchString(ticket) {
 		return nil, Choice{}, errPolicy
+	}
+	if ctx.Err() != nil {
+		return nil, Choice{}, ctx.Err()
+	}
+	available, err := s.availableOffers(offers, mode, demand)
+	if err != nil {
+		return nil, Choice{}, err
 	}
 	limit := setupTimeout
 	for _, o := range available {
