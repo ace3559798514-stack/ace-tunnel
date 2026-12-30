@@ -25,6 +25,9 @@ Each trial used one connection, one stream and the same unpaced memory source. T
 | 3 | ACE | 128 | 3.243290 | 2.890625 |
 | 4 | Stock HY2 | 128 | 3.451197 | 3.109375 |
 
+> **Selected local comparison · Two runs per protocol**
+> Both peers ran on the same Windows PC. These results do not establish a general performance advantage across networks, machines or workloads.
+
 | Pooled metric | Stock Hysteria 2 | ACE | ACE change |
 |---|---:|---:|---:|
 | Payload throughput | 330.10 Mbps | 363.44 Mbps | +10.10% |

@@ -1,4 +1,4 @@
-# ACE Tunnel
+# ACE Tunnel by ACExia
 
 ACE Tunnel is a Go transport for TCP streams and UDP datagrams on lossy networks. A node can complete a handshake and still struggle to return application data. ACE checks the return path before sending a one-use ticket, then distributes new flows across up to three verified connections on the same node. Each established flow stays on its original connection.
 
@@ -47,6 +47,9 @@ In one [public Internet UDP echo sample](benchmarks/path-loss.md), the client ma
 
 The [historical v106 comparison](benchmarks/README.md#which-code-produced-the-comparison) used a Windows 11 PC with 4 physical cores and 8 logical processors. Separate client and server processes ran over IPv6 loopback with `GOMAXPROCS=1` each. Each transport completed two unpaced 128 MiB transfers using one connection, one stream and an in-memory source. The transfer timer started after connection setup.
 
+> **Selected local comparison · Two runs per protocol**
+> Both peers ran on the same Windows PC. These results do not establish a general performance advantage across networks, machines or workloads.
+
 | Pooled result | Stock Hysteria 2 core v2.14.1 | ACE |
 |---|---:|---:|
 | Payload throughput | 330.10 Mbps | 363.44 Mbps |
@@ -58,6 +61,10 @@ In these four transfers, ACE delivered **10.10% more throughput** and used **10.
 The separate Singapore deployment used a Debian x86-64 KVM VPS with **1 vCPU and 512 MiB of RAM**. All four transfers stayed on the Windows PC. The 91.23% figure describes the local ACE server process alone.
 
 Recalculate the table with `python benchmarks/recalculate.py` using the [four trial records](benchmarks/windows-single.csv). See the [hardware and CPU accounting](benchmarks/README.md#test-host-and-singapore-vps) and [Windows harness](comparator/main.go) for the method.
+
+## Project identity
+
+ACE Tunnel by ACExia is an independent open-source project. Hysteria, sing-box and GitHub are not affiliated with this project and do not endorse it. Third-party names and logos belong to their respective owners.
 
 ## License
 
