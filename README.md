@@ -1,59 +1,64 @@
 # ACE Tunnel
 
-A Go transport for networks where a successful handshake can still lead to a stalled download. ACE checks the return path during setup, can select UDP or TCP over IPv4 or IPv6, and assigns new flows to independent connections on one node. Established flows stay on their original connection.
+ACE Tunnel is a Go transport for TCP streams and UDP datagrams on lossy networks. A node can complete a handshake and still struggle to return application data. ACE checks the return path before sending a one-use ticket, then distributes new flows across up to three verified connections on the same node. Each established flow stays on its original connection.
 
-[Design notes](PROTOCOL.md) · [Client and server API](native/fusionnet) · [Benchmark method](benchmarks/README.md) · [Trial data](benchmarks/windows-single.csv)
+[Configure a node](ENDPOINTS.md) · [Issue tickets](SELFHOST.md) · [Protocol overview](PROTOCOL.md) · [Public network loss measurements](benchmarks/path-loss.md) · [Windows benchmark](benchmarks/README.md)
 
-## Singapore VPS and benchmark setup
+## How ACE connects
 
-Our Singapore node runs Debian on a small KVM VPS with **1 vCPU and 512 MiB of RAM**. The comparison below ran entirely on a Windows 11 PC. Both peers used IPv6 loopback, so the VPS carried none of the test traffic. [Hardware and CPU accounting](benchmarks/README.md#test-host-and-singapore-vps)
+1. The host supplies approved node addresses and socket openers. The selector can try UDP or TCP over IPv4 or IPv6. An optional HTTPS website can carry the inner TLS stream over a WebSocket.
+2. The client verifies the peer and checks that challenges return. UDP checks two packet sizes. When the transport supplies return-loss measurements, ACE can prefer a healthier candidate even if the first one answered.
+3. The server authorizes the selected group once. Its connections share one lease, a flow limit and the host's accounting policy. New streams can avoid a connection that is slow to open another stream. ACE keeps existing streams in place.
 
-## Single-stream result against stock Hysteria 2
+The library provides the client and server transport. The embedding application owns the listeners, routing, certificate provisioning, access rules and quota enforcement. The examples contain no production accounts or node profiles.
 
-In this unpaced, single-connection test, ACE delivered **10.10% more throughput** and used **10.16% less server CPU time per GiB**.
+## Choose an integration
 
-| Metric | Stock Hysteria 2 core v2.14.1 | ACE |
-|---|---:|---:|
-| Payload throughput | 330.10 Mbps | **363.44 Mbps** |
-| Server CPU seconds per GiB | 24.0000 | **21.5625** |
-| Local server process, % of one logical CPU | 92.23% | **91.23%** |
-
-The **91.23%** figure means the local ACE server process averaged 0.912 CPU seconds per second of transfer. Each implementation completed two 128 MiB transfers. Actual VPS load depends on the machine, network and workload.
-
-**Check the numbers** with `python benchmarks/recalculate.py`. The [Windows harness](comparator/main.go) runs both implementations locally without an account or a live node.
-
-## Where to start
-
-| Component | What to inspect |
+| Goal | Start here |
 |---|---|
-| [Path selection](native/fusionnet/automatic.go) | Candidate validation, return-path checks and connection setup |
-| [Flow assignment](native/fusionnet/group.go) | How new flows are placed and connection slots are released |
-| [Forwarding](native/fusionnet/flow.go) | TCP streams, UDP associations, DNS and the exit interface |
-| [Link layer](loopback/fusion) | Scheduling and delivery across the selected connections |
-| [Transport](transport) | Pacing, acknowledgments, loss recovery and receive buffers |
+| Use the transport in Go | [Configure a node](ENDPOINTS.md). Call `fusionnet.NewSelector` on the client and `fusionnet.NewAcceptorForEndpoint` on the server. |
+| Run a small private issuer | [Self-hosted admission](SELFHOST.md). Share one in-memory provider between the HTTPS ticket handler and the acceptor for one principal on one node. |
+| Relay IPv4, IPv6 or DNS destinations | [Flow framing and destination policy](PROTOCOL.md#flows-and-destinations). Baseline flows use public IPv4. Extended operations require the server's explicit policy. |
+| Experiment with a downstream sing-box build | [Independent outbound example](adapter/README.md). Register the adapter in your own host and supply an authorized ACE client for each accepted tag. This repository does not ship an official sing-box integration. |
 
-The adaptive profile is `ace-fusion-v106`. The host application supplies authorized routes, socket openers and a short-lived ticket. The server supplies certificate handling, authorization and an exit policy. Node names use inert examples. Relay destinations currently require public IPv4 addresses even when the path to the node uses IPv6.
+Import the native API as `github.com/ace3559798514-stack/ace-tunnel/native/fusionnet`. The [selector](native/fusionnet/automatic.go) chooses the connection group. [Flow assignment](native/fusionnet/group.go) places new streams, and [forwarding](native/fusionnet/flow.go) invokes the service's exit callbacks. The [link layer](loopback/fusion) and [transport](transport) implement delivery, pacing, acknowledgments and loss recovery for the datagram path.
 
-## Run the tests
+## Build the core
 
-Use Go 1.26.0. The root, link layer and native API have separate modules with local replacements. From the repository root in a POSIX shell:
+The [root module](go.mod) declares Go 1.25.5. It includes the native API, link layer, transport, self-hosted issuer and the local Pion packages. The default build selects `ace-fusion-v106` without profile tags.
+
+From the repository root in a POSIX shell, run
 
 ```sh
 export GOWORK=off
-tags=compactpayload,nativecover,splitflows,adaptivepaths
-go test -mod=readonly -tags "$tags" ./transport
-(cd loopback && go test -mod=readonly -tags "$tags" ./fusion)
-(cd native && go test -mod=readonly -tags "$tags" ./fusionnet)
+go build -mod=readonly ./native/fusionnet ./selfhost
+go test -mod=readonly -count=1 -timeout=4m ./...
 ```
 
-[PowerShell instructions](benchmarks/README.md#run-on-windows) include the optional comparator. The first build may download pinned dependencies. Keep the test-only `fusionlab` tag out of application builds.
+A first build may download dependencies. The [adapter](adapter/README.md) and [Windows comparator](benchmarks/README.md#run-on-windows) have separate Go modules and their own build instructions. The root commands exclude both. Reserve the `fusionlab` build tag for isolated tests and the comparator.
 
-## Project status
+## Measurements
 
-This is an independent transport implementation for review. The repository does not include an account service, production profiles or a client installer. Official sing-box clients would need an integration in the core.
+### Public network paths
+
+In one [public Internet UDP echo sample](benchmarks/path-loss.md), the client matched **175 of 200** replies from Singapore and **26 of 200** from Hong Kong within the collection window. Each node saw all 200 requests and captured 200 outgoing replies. The sample shows how often replies reached the client in time. It cannot locate the missing replies or predict tunnel throughput.
+
+### Windows single-stream comparison
+
+The [historical v106 comparison](benchmarks/README.md#which-code-produced-the-comparison) used a Windows 11 PC with 4 physical cores and 8 logical processors. Separate client and server processes ran over IPv6 loopback with `GOMAXPROCS=1` each. Each transport completed two unpaced 128 MiB transfers using one connection, one stream and an in-memory source. The transfer timer started after connection setup.
+
+| Pooled result | Stock Hysteria 2 core v2.14.1 | ACE |
+|---|---:|---:|
+| Payload throughput | 330.10 Mbps | 363.44 Mbps |
+| Server CPU seconds per GiB | 24.0000 | 21.5625 |
+| Server CPU usage as a share of one logical processor | 92.23% | 91.23% |
+
+In these four transfers, ACE delivered **10.10% more throughput** and used **10.16% less server CPU time per GiB**. The results varied across workloads. The table covers two runs per transport from the earlier multi-module snapshot. Measuring the current checkout requires a fresh run.
+
+The separate Singapore deployment used a Debian x86-64 KVM VPS with **1 vCPU and 512 MiB of RAM**. All four transfers stayed on the Windows PC. The 91.23% figure describes the local ACE server process alone.
+
+Recalculate the table with `python benchmarks/recalculate.py` using the [four trial records](benchmarks/windows-single.csv). See the [hardware and CPU accounting](benchmarks/README.md#test-host-and-singapore-vps) and [Windows harness](comparator/main.go) for the method.
 
 ## License
 
-The original ACE source code in this repository is licensed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (`GPL-3.0-or-later`). It is provided without warranty.
-
-[Third-party components](THIRD_PARTY.md) retain their own licenses and copyright notices.
+The original ACE source code is distributed under the [GNU General Public License](LICENSE), version 3 or, at your option, any later version (`GPL-3.0-or-later`), without warranty. [Third-party components and local changes](THIRD_PARTY.md) retain their own licenses and notices.

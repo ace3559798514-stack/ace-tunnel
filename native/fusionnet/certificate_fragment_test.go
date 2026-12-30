@@ -1,5 +1,3 @@
-//go:build adaptivepaths && nativecover && compactpayload && splitflows
-
 package fusionnet
 
 import (
@@ -14,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 )
 
 type observeHandshakeSize struct {

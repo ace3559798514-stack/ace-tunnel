@@ -1,7 +1,7 @@
 package fusion
 
 import (
-	t "ace.local/transport/transport"
+	t "github.com/ace3559798514-stack/ace-tunnel/transport"
 	"testing"
 	"time"
 )

@@ -7,14 +7,14 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"github.com/pion/transport/v5/deadline"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/deadline"
 	"net"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	t "ace.local/transport/transport"
-	"github.com/pion/dtls/v3"
+	t "github.com/ace3559798514-stack/ace-tunnel/transport"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 )
 
 const (

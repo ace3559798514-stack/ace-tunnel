@@ -6,7 +6,7 @@ package dtls
 import (
 	"context"
 
-	"github.com/pion/dtls/v3/pkg/protocol/alert"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol/alert"
 )
 
 // Parse received handshakes and return next flightVal.

@@ -4,7 +4,7 @@
 package extension
 
 import (
-	"github.com/pion/dtls/v3/pkg/crypto/signaturehash"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/crypto/signaturehash"
 )
 
 // SupportedSignatureAlgorithms allows a Client/Server to

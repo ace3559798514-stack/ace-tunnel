@@ -10,8 +10,8 @@ import (
 	"net/netip"
 	"time"
 
-	"ace.local/loopback/fusion"
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
 )
 
 // Selection uses authenticated handshakes from this connection only. It
@@ -109,14 +109,14 @@ func trustFailure(err error) bool {
 	return errors.Is(err, errPeer) || errors.Is(err, errPolicy) || errors.As(err, &bad) || errors.As(err, &signer) || errors.As(err, &host) || errors.As(err, &cert)
 }
 
-func dialSelected(ctx, setup context.Context, open OpenSocket, ip netip.Addr, roots *x509.CertPool, ticket string, id [16]byte) (*Client, error) {
+func dialSelected(ctx, setup context.Context, open OpenSocket, ip netip.Addr, ep EndpointConfig, ticket string, id [16]byte) (*Client, error) {
 	run, stop := context.WithCancel(setup)
 	defer stop()
 	start := time.Now()
 	ready := make(chan handshake, PathCount)
 	for i := range PathCount {
 		go func() {
-			c, e := handshakePath(run, open, ip, roots, i)
+			c, e := handshakePath(run, open, ip, ep, i)
 			ready <- handshake{i, c, max(1, time.Since(start)), e}
 		}()
 	}

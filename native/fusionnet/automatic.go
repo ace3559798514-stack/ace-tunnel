@@ -12,20 +12,21 @@ import (
 	"sync"
 	"time"
 
-	"ace.local/loopback/fusion"
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
 )
 
 // An offer is supplied by the trusted node adapter, never by the probe.
 // The adapter checks node pinning and obtains exactly one device ticket.
 // Openers must bind the original physical network before the first packet.
 type Candidate struct {
-	Address netip.AddrPort
-	Network string
-	OpenTCP OpenTCP
-	OpenUDP OpenSocket
-	site    bool
-	backup  *Candidate
+	Address  netip.AddrPort
+	Network  string
+	OpenTCP  OpenTCP
+	OpenUDP  OpenSocket
+	site     bool
+	backup   *Candidate
+	endpoint *EndpointConfig
 }
 
 // Keep the upgrade status out of errors exposed to users. Never log the
@@ -38,15 +39,25 @@ type websiteFailure struct {
 func (e *websiteFailure) Error() string { return "website upgrade failed" }
 func (e *websiteFailure) Unwrap() error { return e.err }
 
-func (a Candidate) valid() bool {
+func validNodeIP(ip netip.Addr) bool {
+	return ip.IsValid() && !ip.Is4In6() && ip.Zone() == "" && (ip.IsGlobalUnicast() || ip.IsLoopback())
+}
+
+func (a Candidate) validFor(endpoint *EndpointConfig) bool {
 	ip := a.Address.Addr()
-	if !a.Address.IsValid() || ip.Is4In6() || ip.Zone() != "" {
+	if !validNodeIP(ip) {
 		return false
 	}
+	cfg := endpoint.settings()
 	if a.site {
-		return a.Network == "tcp4" && a.Address.Port() == 443 && ip.Is4() && allowed(a.Address) && a.OpenTCP != nil && a.OpenUDP == nil
+		if a.endpoint != endpoint || cfg.WebsiteHost == "" || a.Network != "tcp4" ||
+			int(a.Address.Port()) != cfg.WebsitePort || !allowed(a.Address) || a.OpenTCP == nil || a.OpenUDP != nil {
+			return false
+		}
+		return a.backup == nil || a.backup.site && a.backup.backup == nil &&
+			a.backup.Address != a.Address && a.backup.validFor(endpoint)
 	}
-	if a.Address.Port() != FirstPort {
+	if int(a.Address.Port()) != cfg.FirstPort || a.backup != nil {
 		return false
 	}
 	switch a.Network {
@@ -70,15 +81,16 @@ type Choice struct {
 	Failures [4]string
 }
 
-// One object per local network and node. No names, credentials, probe data
-// or persistent network IDs are stored. A hint may change wait times, never priority.
+// Use one Selector per local network and node. The zero value retains the
+// original example endpoint. Reset clears hints and keeps the endpoint.
 type Selector struct {
-	mu      sync.Mutex
-	epoch   uint64
-	hint    Choice
-	until   time.Time
-	demand  int
-	pending context.CancelFunc
+	endpoint *EndpointConfig
+	mu       sync.Mutex
+	epoch    uint64
+	hint     Choice
+	until    time.Time
+	demand   int
+	pending  context.CancelFunc
 }
 
 func (s *Selector) Reset() {
@@ -201,6 +213,10 @@ func (a attempt) spareTimeout() time.Duration {
 // the lease or open an application stream.
 func tryPath(ctx context.Context, o Candidate, idx int, roots *x509.CertPool) attempt {
 	a := attempt{offer: o, phase: "open", slot: idx}
+	ep := o.endpoint.settings()
+	if o.endpoint == nil {
+		ep.RootCAs = roots
+	}
 	start := time.Now()
 	if o.site {
 		a.phase = "websocket"
@@ -213,7 +229,7 @@ func tryPath(ctx context.Context, o Candidate, idx int, roots *x509.CertPool) at
 			}
 			return conn, err
 		}
-		c, e := handshakeTCP(ctx, open, o.Address, roots)
+		c, e := handshakeTCP(ctx, open, o.Address, ep)
 		if e != nil {
 			a.err = e
 			return a
@@ -228,7 +244,7 @@ func tryPath(ctx context.Context, o Candidate, idx int, roots *x509.CertPool) at
 			}
 			return conn, err
 		}
-		c, e := handshakePath(ctx, open, o.Address.Addr(), roots, idx)
+		c, e := handshakePath(ctx, open, o.Address.Addr(), ep, idx)
 		if e != nil {
 			a.err = e
 			return a
@@ -310,7 +326,7 @@ func probeOffer(ctx context.Context, o Candidate, demand int, roots *x509.CertPo
 				return
 			}
 			probe := tryPath(trial, o, i+1, roots)
-			if trustFailure(probe.err) {
+			if websiteRefusal(probe.err) {
 				stop()
 			}
 			results <- probe
@@ -339,6 +355,8 @@ func probeOffer(ctx context.Context, o Candidate, demand int, roots *x509.CertPo
 		probe := <-results
 		if trustFailure(probe.err) {
 			first.err = errPeer
+		} else if websiteRefusal(probe.err) && !websiteRefusal(first.err) {
+			first.err = probe.err
 		}
 		if !keep || probe.err != nil || probe.rtt > max(2*first.rtt, first.rtt+250*time.Millisecond) {
 			probe.close()
@@ -490,7 +508,7 @@ func selectOffer(ctx context.Context, offers []Candidate, hint Choice, demand in
 			failures[priority(o.Network)] = "identity"
 			return nil, i + 1, errPeer
 		}
-		if len(reserve) > 0 && websiteRefusal(a.err) {
+		if websiteRefusal(a.err) {
 			return nil, tried, a.err
 		}
 	}
@@ -518,10 +536,11 @@ func (s *Selector) dial(ctx context.Context, offers []Candidate, mode, ticket st
 	var available []Candidate
 	unique := map[string]bool{}
 	for _, o := range offers {
-		if !o.valid() || unique[o.Network] {
+		if !o.validFor(s.endpoint) || unique[o.Network] {
 			return nil, Choice{}, errPolicy
 		}
 		unique[o.Network] = true
+		o.endpoint = s.endpoint
 		if mode == "auto" || mode == o.Network {
 			available = append(available, o)
 		}
@@ -609,7 +628,7 @@ func (s *Selector) dial(ctx context.Context, offers []Candidate, mode, ticket st
 		go func() {
 			var err error
 			if c, ok := p.conn.(*tls.Conn); ok {
-				err = joinTCP(join, c, ticket, id, i, code)
+				err = joinTCP(join, c, ticket, id, i, code, s.endpoint.settings().ServerName)
 			} else {
 				_, err = joinPath(join, p.conn.(*dtls.Conn), ticket, id, slots[i], code)
 			}

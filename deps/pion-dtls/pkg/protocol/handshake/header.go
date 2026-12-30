@@ -6,7 +6,7 @@ package handshake
 import (
 	"encoding/binary"
 
-	"github.com/pion/dtls/v3/internal/util"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/internal/util"
 )
 
 // HeaderLength msg_len for Handshake messages assumes an extra

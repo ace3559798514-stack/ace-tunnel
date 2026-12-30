@@ -1,11 +1,9 @@
-//go:build adaptivepaths && nativecover && compactpayload && splitflows
-
 package fusionnet
 
 import (
 	"crypto/sha256"
 	"crypto/subtle"
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 )
 
 // AcceptGranted binds the authenticated UDP envelope to its exact grant.

@@ -241,6 +241,12 @@ func (s *Sender) send(o *outstanding, now time.Duration) *Packet {
 	} else {
 		p = packet(*f)
 	}
+	if s.control.opt.Fusion && s.first == nil && s.held == 0 {
+		s.control.noteIdleFlight(o, now)
+	} else if s.control.delivery.idleSent != 0 && s.control.path.drops != 0 {
+		// Loss in a multi-packet flight cannot qualify as a lone retry.
+		s.control.delivery.idleSent = 0
+	}
 	s.trackSend(o)
 	s.putActive(o)
 	p.rescue = 0

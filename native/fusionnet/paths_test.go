@@ -1,5 +1,3 @@
-//go:build compactpayload && !smallpayload && !widepayload
-
 package fusionnet
 
 import (
@@ -21,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"ace.local/loopback/fusion"
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 )
 
 func testIdentity(tb *testing.T) (tls.Certificate, *x509.CertPool) {

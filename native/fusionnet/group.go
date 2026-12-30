@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"ace.local/loopback/fusion"
-	t "ace.local/transport/transport"
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
+	t "github.com/ace3559798514-stack/ace-tunnel/transport"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 	"github.com/sagernet/smux"
 )
 

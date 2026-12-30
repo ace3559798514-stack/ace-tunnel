@@ -4,8 +4,8 @@
 package signaturehash
 
 import (
-	"github.com/pion/dtls/v3/pkg/crypto/hash"
-	"github.com/pion/dtls/v3/pkg/crypto/signature"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/crypto/hash"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/crypto/signature"
 )
 
 // Algorithms13 returns signature algorithms compatible with DTLS 1.3. This.

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pion/transport/v5/deadline"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/deadline"
 )
 
 // Pipe creates pair of non-stream conn on memory.

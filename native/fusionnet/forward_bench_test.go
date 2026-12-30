@@ -10,7 +10,7 @@ import (
 	"github.com/sagernet/smux"
 )
 
-// Both the SG datagram transport and HK website hand their streams to
+// Both datagram transport and the web gateway hand their streams to
 // copyPaid. A net.Pipe deliberately excludes external networks and crypto.
 // Run the identical file on each revision with -bench=BenchmarkForward
 // -benchmem -count=5. Figures include both ends of the local mux.

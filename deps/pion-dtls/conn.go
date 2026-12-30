@@ -15,17 +15,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/pion/dtls/v3/internal/closer"
-	"github.com/pion/dtls/v3/pkg/crypto/elliptic"
-	"github.com/pion/dtls/v3/pkg/crypto/signaturehash"
-	"github.com/pion/dtls/v3/pkg/protocol"
-	"github.com/pion/dtls/v3/pkg/protocol/alert"
-	"github.com/pion/dtls/v3/pkg/protocol/handshake"
-	"github.com/pion/dtls/v3/pkg/protocol/recordlayer"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/internal/closer"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/crypto/elliptic"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/crypto/signaturehash"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol/alert"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol/handshake"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol/recordlayer"
 	"github.com/pion/logging"
-	"github.com/pion/transport/v5/deadline"
-	"github.com/pion/transport/v5/netctx"
-	"github.com/pion/transport/v5/replaydetector"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/deadline"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/netctx"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/replaydetector"
 )
 
 const (

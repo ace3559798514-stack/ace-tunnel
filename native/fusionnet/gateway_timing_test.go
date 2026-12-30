@@ -1,5 +1,3 @@
-//go:build adaptivepaths
-
 package fusionnet
 
 import (

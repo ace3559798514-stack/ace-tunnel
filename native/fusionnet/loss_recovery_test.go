@@ -5,7 +5,7 @@ import (
 	"net"
 	"testing"
 
-	"ace.local/loopback/fusion"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
 )
 
 func TestAllNegotiatedUDPWidthsRecover(t *testing.T) {

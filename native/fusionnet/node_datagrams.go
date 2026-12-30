@@ -2,7 +2,6 @@ package fusionnet
 
 import (
 	"context"
-	"io"
 	"net/netip"
 )
 
@@ -23,20 +22,12 @@ func copyNodePackets(ctx context.Context, wire *Packets, socket AddrPortExit, up
 		wire.recv.Lock()
 		defer wire.recv.Unlock()
 		var pkt [maxDatagram]byte
-		hdr := wire.header[:]
 		for ctx.Err() == nil {
-			if _, err := io.ReadFull(wire.c, hdr); err != nil {
+			b, dst, err := wire.readPacket(pkt[:])
+			if err != nil || ctx.Err() != nil {
 				return
 			}
-			dst := getAddr(hdr)
-			n := int(be.Uint16(hdr[6:]))
-			if n == 0 || n > len(pkt) || !allowed(dst) {
-				return
-			}
-			if _, err := io.ReadFull(wire.c, pkt[:n]); err != nil || ctx.Err() != nil {
-				return
-			}
-			if !pay(true, n) || socket.SendAddrPort(pkt[:n:n], dst) != nil {
+			if !pay(true, len(b)) || ctx.Err() != nil || socket.SendAddrPort(b, dst) != nil {
 				return
 			}
 		}
@@ -44,10 +35,10 @@ func copyNodePackets(ctx context.Context, wire *Packets, socket AddrPortExit, up
 	}
 	for ctx.Err() == nil {
 		pkt, src, err := socket.ReceiveAddrPort()
-		if err != nil || ctx.Err() != nil || len(pkt) == 0 || len(pkt) > maxDatagram || !allowed(src) {
+		if err != nil || ctx.Err() != nil || len(pkt) == 0 || len(pkt) > maxDatagram || !wire.acceptsSource(src) {
 			return
 		}
-		if !pay(false, len(pkt)) || wire.sendChecked(pkt, src) != nil {
+		if !pay(false, len(pkt)) || ctx.Err() != nil || wire.sendChecked(pkt, src) != nil {
 			return
 		}
 	}

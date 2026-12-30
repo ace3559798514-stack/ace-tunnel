@@ -1,5 +1,3 @@
-//go:build compactpayload && nativecover
-
 package transport
 
 import (

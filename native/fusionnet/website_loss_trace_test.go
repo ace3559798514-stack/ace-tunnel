@@ -1,5 +1,3 @@
-//go:build adaptivepaths && splitflows && nativecover && compactpayload && !tenpaths && !singletrial
-
 package fusionnet
 
 import (
@@ -13,10 +11,10 @@ import (
 	"time"
 )
 
-// Receipt bits from a 200-packet WLAN -> HK IPv6 echo sample, 35 replies.
+// Receipt bits from a 200-packet WLAN to a remote node IPv6 echo sample, 35 replies.
 // Replay only the receipt pattern over local DTLS. Reusing the same pattern
 // for v4 is deliberate fault injection, not a measurement of the IPv4 path.
-const hkReplyTrace = "0010000000000000000101000000000000010000101000000001000000100000000010000000110011000000000000001000" +
+const repairReplyTrace = "0010000000000000000101000000000000010000101000000001000000100000000010000000110011000000000000001000" +
 	"1000001000000000000100100000000100001110010000100100001000000000000000000100001000000011000001011101"
 
 type traceReturns struct {
@@ -27,13 +25,13 @@ type traceReturns struct {
 func (s *traceReturns) ReadFrom(b []byte) (int, net.Addr, error) {
 	for {
 		n, a, e := s.PacketConn.ReadFrom(b)
-		if e != nil || hkReplyTrace[(s.seq.Add(1)-1)%uint32(len(hkReplyTrace))] == '1' {
+		if e != nil || repairReplyTrace[(s.seq.Add(1)-1)%uint32(len(repairReplyTrace))] == '1' {
 			return n, a, e
 		}
 	}
 }
 
-func TestHKReturnLossBeforeTicket(t *testing.T) {
+func TestPathReturnLossBeforeTicket(t *testing.T) {
 	for _, mode := range []string{"auto", "udp6"} {
 		t.Run(mode, func(t *testing.T) {
 			p := newLocalPeer(t)

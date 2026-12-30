@@ -24,9 +24,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	idtlsnet "github.com/pion/dtls/v3/internal/net"
-	dtlsnet "github.com/pion/dtls/v3/pkg/net"
-	"github.com/pion/transport/v5/deadline"
+	idtlsnet "github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/internal/net"
+	dtlsnet "github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/net"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/deadline"
 )
 
 const (

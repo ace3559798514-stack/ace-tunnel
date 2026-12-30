@@ -1,5 +1,3 @@
-//go:build compactpayload && !widepayload && !smallpayload && nativecover
-
 package transport
 
 // The v97 profile reserves 32 bytes for the authenticated outer envelope.

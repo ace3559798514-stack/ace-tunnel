@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/pion/transport/v5/deadline"
-	"github.com/pion/transport/v5/packetio"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/deadline"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/packetio"
 	"golang.org/x/net/ipv4"
 )
 

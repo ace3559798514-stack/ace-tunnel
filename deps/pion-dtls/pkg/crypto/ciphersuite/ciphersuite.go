@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/pion/dtls/v3/pkg/protocol"
-	"github.com/pion/dtls/v3/pkg/protocol/recordlayer"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol/recordlayer"
 	"golang.org/x/crypto/cryptobyte"
 )
 

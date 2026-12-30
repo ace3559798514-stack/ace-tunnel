@@ -24,11 +24,11 @@ import (
 	"runtime"
 	"time"
 
-	"ace.local/loopback/fusion"
-	ace "acevpn.local/hy2/fusionnet"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
+	ace "github.com/ace3559798514-stack/ace-tunnel/native/fusionnet"
 	hc "github.com/apernet/hysteria/core/v2/client"
 	hs "github.com/apernet/hysteria/core/v2/server"
-	"github.com/pion/dtls/v3"
 	"golang.org/x/sys/windows"
 )
 

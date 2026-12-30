@@ -1,5 +1,3 @@
-//go:build adaptivepaths
-
 package fusionnet
 
 import (
@@ -13,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"ace.local/loopback/fusion"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
 )
 
 func TestPathPolicy(t *testing.T) {

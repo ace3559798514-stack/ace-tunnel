@@ -7,10 +7,10 @@ import (
 	"bytes"
 	"sync"
 
-	"github.com/pion/dtls/v3/pkg/crypto/prf"
-	"github.com/pion/dtls/v3/pkg/protocol"
-	"github.com/pion/dtls/v3/pkg/protocol/handshake"
-	"github.com/pion/dtls/v3/pkg/protocol/recordlayer"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/crypto/prf"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol/handshake"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/protocol/recordlayer"
 )
 
 // Bound payload storage and metadata, including empty messages. Allow room for

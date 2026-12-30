@@ -6,13 +6,14 @@ import "time"
 // pacing and repeated transmission IDs. A few intermittent drops must not
 // erase the path model, and a stale estimate must never survive a blackout.
 type deliveryModel struct {
-	poor   int
-	settle int
-	rates  [12]float64
-	i      int
-	bad    int
-	quiet  int
-	drain  int
+	idleSent, idleConfirmed time.Duration
+	poor                    int
+	settle                  int
+	rates                   [12]float64
+	i                       int
+	bad                     int
+	quiet                   int
+	drain                   int
 }
 
 func (c *controller) tuneDelivery(elapsed, base, delay time.Duration, ratio float64, queue bool) {
@@ -52,6 +53,9 @@ func (c *controller) tuneDelivery(elapsed, base, delay time.Duration, ratio floa
 		ratio = max(.5*ratio, float64(c.meter.missing)/float64(c.meter.width))
 	}
 	noisy := n >= 16 && ratio > .255
+	if blackout && !queue && old < 20 && c.idleDelivery(elapsed, delay) {
+		return
+	}
 	if blackout || queue || noisy {
 		h.bad++
 		h.quiet = 0

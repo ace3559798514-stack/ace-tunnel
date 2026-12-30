@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -27,9 +26,9 @@ func TCPServerConfig(cert tls.Certificate) *tls.Config {
 	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{tcpProtocol}}
 }
 
-func goodTLS(c *tls.Conn) bool {
+func goodTLS(c *tls.Conn, name string) bool {
 	s := c.ConnectionState()
-	return s.HandshakeComplete && s.Version >= tls.VersionTLS13 && s.NegotiatedProtocol == tcpProtocol && s.ServerName == Name
+	return name != "" && s.HandshakeComplete && s.Version >= tls.VersionTLS13 && s.NegotiatedProtocol == tcpProtocol && s.ServerName == name
 }
 
 // Called after TLS/DTLS only. No dial, account lookup, arbitrary response,
@@ -83,7 +82,7 @@ func (a *Acceptor) AcceptTCP(c *tls.Conn) error {
 			_ = c.Close()
 		}
 	}()
-	if !adaptivePaths || a == nil || a.ctx.Err() != nil || !goodTLS(c) {
+	if !adaptivePaths || a == nil || a.ctx.Err() != nil || !goodTLS(c, a.endpoint.settings().ServerName) {
 		return errPeer
 	}
 	if e := c.SetDeadline(time.Now().Add(setupTimeout)); e != nil {
@@ -108,8 +107,8 @@ func (a *Acceptor) AcceptTCP(c *tls.Conn) error {
 
 type OpenTCP func(context.Context, string, netip.AddrPort) (net.Conn, error)
 
-func handshakeTCP(ctx context.Context, open OpenTCP, addr netip.AddrPort, roots *x509.CertPool) (*tls.Conn, error) {
-	if !adaptivePaths || open == nil || !addr.IsValid() || addr.Port() == 0 {
+func handshakeTCP(ctx context.Context, open OpenTCP, addr netip.AddrPort, ep EndpointConfig) (*tls.Conn, error) {
+	if !adaptivePaths || open == nil || !validNodeIP(addr.Addr()) || addr.Port() == 0 || ep.ServerName == "" {
 		return nil, errPolicy
 	}
 	family := "tcp4"
@@ -123,12 +122,12 @@ func handshakeTCP(ctx context.Context, open OpenTCP, addr netip.AddrPort, roots 
 	if raw == nil {
 		return nil, errPeer
 	}
-	c := tls.Client(raw, &tls.Config{ServerName: Name, RootCAs: roots, MinVersion: tls.VersionTLS13, NextProtos: []string{tcpProtocol}})
+	c := tls.Client(raw, &tls.Config{ServerName: ep.ServerName, RootCAs: ep.RootCAs, MinVersion: tls.VersionTLS13, NextProtos: []string{tcpProtocol}})
 	if e = c.HandshakeContext(ctx); e != nil {
 		_ = raw.Close()
 		return nil, e
 	}
-	if !goodTLS(c) || len(c.ConnectionState().VerifiedChains) == 0 {
+	if !goodTLS(c, ep.ServerName) || len(c.ConnectionState().VerifiedChains) == 0 {
 		_ = raw.Close()
 		return nil, errPeer
 	}
@@ -203,9 +202,10 @@ func wakeOnCancel(ctx context.Context, c net.Conn) func() {
 	}
 }
 
-func joinTCP(ctx context.Context, c *tls.Conn, ticket string, id [16]byte, idx int, profile byte) error {
+func joinTCP(ctx context.Context, c *tls.Conn, ticket string, id [16]byte, idx int, profile byte, name string) error {
 	end, ok := ctx.Deadline()
-	if !ok || ctx.Err() != nil || !acceptsJoin(profile, idx) || !ticketForm.MatchString(ticket) || !goodTLS(c) {
+	if !ok || ctx.Err() != nil || !acceptsJoin(profile, idx) || !ticketForm.MatchString(ticket) ||
+		!goodTLS(c, name) || len(c.ConnectionState().VerifiedChains) == 0 {
 		return errPolicy
 	}
 	if e := c.SetDeadline(end); e != nil {

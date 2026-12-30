@@ -22,6 +22,7 @@ func (s *Sender) SetHostBusy(busy bool) {
 		}
 	}
 	if busy {
+		c.delivery.idleSent, c.delivery.idleConfirmed = 0, 0
 		c.grouping = groupEvidence{}
 		c.verifiedService = verifiedService{}
 		c.clearFusion()

@@ -7,7 +7,7 @@ package extension
 import (
 	"crypto/tls"
 
-	"github.com/pion/dtls/v3/pkg/crypto/signaturehash"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls/pkg/crypto/signaturehash"
 	"golang.org/x/crypto/cryptobyte"
 )
 

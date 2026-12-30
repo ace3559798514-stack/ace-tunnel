@@ -1,11 +1,11 @@
 package fusion
 
 import (
-	t "ace.local/transport/transport"
+	t "github.com/ace3559798514-stack/ace-tunnel/transport"
 	"bytes"
 	"context"
 	"errors"
-	"github.com/pion/transport/v5/deadline"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/deadline"
 	"net"
 	"os"
 	"testing"

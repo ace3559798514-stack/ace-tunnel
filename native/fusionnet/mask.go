@@ -14,7 +14,7 @@ import (
 	"net"
 	"sync"
 
-	"github.com/pion/transport/v5/replaydetector"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-transport/replaydetector"
 )
 
 const (

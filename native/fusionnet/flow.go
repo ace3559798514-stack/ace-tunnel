@@ -1,4 +1,4 @@
-// Package fusionnet provides ACE v96 client streams and an isolated peer.
+// Package fusionnet provides ACE client streams and an isolated peer.
 // Each mux belongs to one authenticated, independently revocable session.
 package fusionnet
 
@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"ace.local/loopback/fusion"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
 	"github.com/sagernet/smux"
 )
 
@@ -34,14 +34,16 @@ var (
 	be        = binary.BigEndian
 	forbidden = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"),
+		netip.MustParsePrefix("168.63.129.16/32"), // cloud platform endpoint
 		netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"),
+		netip.MustParsePrefix("192.88.99.0/24"), // deprecated 6to4 relay
 		netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
 		netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"),
 	}
 )
 
-// Like the Singapore exit, never resolve an untrusted hostname, forward
-// IPv6 unexpectedly, or allow access to metadata, private or local systems.
+// The baseline operations only accept public IPv4 literals. Extended
+// destinations must pass these same checks for every IPv4 address.
 func allowed(a netip.AddrPort) bool {
 	ip := a.Addr()
 	if !ip.Is4() || a.Port() == 0 || !ip.IsGlobalUnicast() || ip.IsPrivate() {
@@ -55,9 +57,8 @@ func allowed(a netip.AddrPort) bool {
 	return true
 }
 
-// The address format of this protocol is always IPv4, independent of
-// the family used to get to the node. Enforce it before accepting a TUN
-// flow so a rejected datagram cannot close an unrelated association.
+// CanRelayIP checks baseline IPv4 flows, independent of the transport to
+// the node. The destination extension is a separate, explicit opt-in.
 func CanRelayIP(ip netip.Addr) bool {
 	return allowed(netip.AddrPortFrom(ip.Unmap(), 1))
 }
@@ -93,6 +94,7 @@ type Client struct {
 	link      managedLink
 	links     []managedLink
 	mux       []*smux.Session
+	watch     []*observedLink
 	load      laneLoad
 	closeOnce sync.Once
 }
@@ -115,12 +117,17 @@ func newGroupClient[T managedLink](links []T) (*Client, error) {
 		}
 	}
 	for _, l := range links {
-		m, err := smux.Client(l, groupConfig(len(links)))
+		watch := &observedLink{managedLink: l}
+		cfg := groupConfig(len(links))
+		// Two stalled readers should leave room for DNS and other sites.
+		cfg.MaxStreamBuffer = min(cfg.MaxStreamBuffer, cfg.MaxReceiveBuffer/3)
+		m, err := smux.Client(watch, cfg)
 		if err != nil {
 			c.Close()
 			return nil, err
 		}
 		c.mux = append(c.mux, m)
+		c.watch = append(c.watch, watch)
 	}
 	for i, l := range c.links {
 		go func() {
@@ -149,10 +156,12 @@ func (c *Client) Close() error {
 func (c *Client) Done() <-chan struct{} { return c.link.Done() }
 
 func (c *Client) open(init []byte) (net.Conn, error) {
-	index, free := c.load.acquire(len(c.mux), init[0] == codecUDP)
+	index, free := c.load.acquire(len(c.mux), init[0] == codecUDP || init[0] == codecUDPExtended)
 	opened := false
+	start := time.Now()
+	monitor := c.watch[index]
+	generation := monitor.begin(start)
 	if len(c.mux) > 1 {
-		start := time.Now()
 		c.load.opening(index, start)
 		defer func() { c.load.opened(index, start, opened) }()
 	}
@@ -163,13 +172,19 @@ func (c *Client) open(init []byte) (net.Conn, error) {
 	}()
 	s, e := c.mux[index].OpenStream()
 	if e != nil {
+		monitor.finish(time.Now(), generation, e)
 		return nil, e
 	}
-	_ = s.SetDeadline(time.Now().Add(openTimeout))
+	if e = s.SetDeadline(start.Add(openTimeout)); e != nil {
+		monitor.finish(time.Now(), generation, e)
+		_ = s.Close()
+		return nil, e
+	}
 	var reply [1]byte
 	if e = writeFull(s, init); e == nil {
 		_, e = io.ReadFull(s, reply[:])
 	}
+	monitor.finish(time.Now(), generation, e)
 	if e != nil || reply[0] != 1 {
 		_ = s.Close()
 		return nil, errFlow
@@ -230,31 +245,52 @@ func writeFull(w io.Writer, b []byte) error {
 // Datagram boundaries and the source IP survive stream segmentation.
 // One blocked UDP association cannot consume unbounded stream buffers.
 type Packets struct {
-	c      net.Conn
-	send   sync.Mutex
-	recv   sync.Mutex
-	frame  [8 + maxDatagram]byte // protected by send, never handed to DatagramExit
-	header [8]byte               // protected by recv
+	c        net.Conn
+	send     sync.Mutex
+	recv     sync.Mutex
+	frame    [maxDestination + 2 + maxDatagram]byte // protected by send
+	header   [8]byte                                // protected by recv
+	extended bool
+	node     *destinationSession // only present on the extended server endpoint
 }
 
 func (u *Packets) Close() error { return u.c.Close() }
 func (u *Packets) Send(data []byte, addr string) error {
+	if len(data) == 0 || len(data) > maxDatagram {
+		return errFlow
+	}
+	if u.extended {
+		d, err := parseDestination(addr)
+		if err != nil {
+			return err
+		}
+		return u.sendDestination(data, d)
+	}
 	a, e := netip.ParseAddrPort(addr)
-	if e != nil || !allowed(a) || len(data) == 0 || len(data) > maxDatagram {
+	if e != nil || !allowed(a) {
 		return errFlow
 	}
 	return u.sendChecked(data, a)
 }
 
-// Both callers have checked the address and payload size. A synchronous
+// Callers have checked the address and payload size. A synchronous
 // net.Conn.Write cannot retain frame, so later sends can reuse its storage.
 func (u *Packets) sendChecked(data []byte, a netip.AddrPort) error {
+	return u.sendDestination(data, numericDestination(a))
+}
+
+func (u *Packets) sendDestination(data []byte, dst destination) error {
 	u.send.Lock()
 	defer u.send.Unlock()
-	frame := u.frame[:8+len(data)]
-	putAddr(frame, a)
-	be.PutUint16(frame[6:], uint16(len(data)))
-	copy(frame[8:], data)
+	n := 6
+	if u.extended {
+		n = dst.encode(u.frame[:])
+	} else {
+		putAddr(u.frame[:], netip.AddrPortFrom(dst.ip, dst.port))
+	}
+	frame := u.frame[:n+2+len(data)]
+	be.PutUint16(frame[n:], uint16(len(data)))
+	copy(frame[n+2:], data)
 	e := writeFull(u.c, frame)
 	if e != nil {
 		_ = u.c.Close()
@@ -264,19 +300,7 @@ func (u *Packets) sendChecked(data []byte, a netip.AddrPort) error {
 func (u *Packets) Receive() ([]byte, string, error) {
 	u.recv.Lock()
 	defer u.recv.Unlock()
-	hdr := u.header[:]
-	if _, err := io.ReadFull(u.c, hdr); err != nil {
-		return nil, "", err
-	}
-	addr := getAddr(hdr)
-	n := int(be.Uint16(hdr[6:]))
-	if !allowed(addr) || n < 1 || n > maxDatagram {
-		_ = u.Close()
-		return nil, "", errFlow
-	}
-	// Callers and third-party exits can retain this slice after the next read.
-	b := make([]byte, n)
-	_, err := io.ReadFull(u.c, b)
+	b, addr, err := u.readPacket(nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -286,9 +310,10 @@ func (u *Packets) Receive() ([]byte, string, error) {
 // Exit must be supplied by the service, never by a client. There is no
 // implicit dialer or unmetered fallback. ctx and Pay are session-specific.
 type Exit struct {
-	TCP func(context.Context, netip.AddrPort) (net.Conn, error)
-	UDP func(context.Context) (DatagramExit, error)
-	Pay func(upload bool, n int) bool
+	TCP          func(context.Context, netip.AddrPort) (net.Conn, error)
+	UDP          func(context.Context) (DatagramExit, error)
+	Pay          func(upload bool, n int) bool
+	Destinations *DestinationPolicy
 }
 type DatagramExit interface {
 	Send([]byte, string) error
@@ -343,15 +368,33 @@ func servePart(ctx context.Context, l net.Conn, exit Exit, sem chan struct{}, pa
 
 func serveFlow(ctx context.Context, s net.Conn, exit Exit) {
 	var h [7]byte
-	_ = s.SetDeadline(time.Now().Add(openTimeout))
+	if s.SetDeadline(time.Now().Add(openTimeout)) != nil {
+		return
+	}
 	if _, e := io.ReadFull(s, h[:]); e != nil || ctx.Err() != nil {
 		return
 	}
 	attempt, stop := context.WithTimeout(ctx, openTimeout)
 	defer stop()
-	if h[0] == codecTCP {
-		addr := getAddr(h[1:])
-		if !allowed(addr) {
+	if h[0] == codecTCP || h[0] == codecTCPExtended && exit.Destinations != nil {
+		var addr netip.AddrPort
+		if h[0] == codecTCPExtended {
+			// Every legal extended header is at least seven bytes long.
+			dst, err := readDestination(io.MultiReader(bytes.NewReader(h[1:]), s))
+			if err != nil {
+				return
+			}
+			addr, err = exit.Destinations.resolve(attempt, dst, nil)
+			if err != nil {
+				return
+			}
+		} else {
+			addr = getAddr(h[1:])
+			if !allowed(addr) {
+				return
+			}
+		}
+		if attempt.Err() != nil {
 			return
 		}
 		peer, e := exit.TCP(attempt, addr)
@@ -359,22 +402,26 @@ func serveFlow(ctx context.Context, s net.Conn, exit Exit) {
 			return
 		}
 		defer peer.Close()
-		if writeFull(s, []byte{1}) != nil || s.SetDeadline(time.Time{}) != nil {
+		if attempt.Err() != nil || writeFull(s, []byte{1}) != nil || s.SetDeadline(time.Time{}) != nil {
 			return
 		}
 		pump(ctx, func() { _ = peer.Close(); _ = s.Close() },
 			func() { copyPaid(ctx, peer, s, true, exit.Pay) },
 			func() { copyPaid(ctx, s, peer, false, exit.Pay) })
-	} else if h[0] == codecUDP && bytes.Equal(h[1:], []byte{0, 0, 0, 0, 0, 0}) {
+	} else if (h[0] == codecUDP || h[0] == codecUDPExtended && exit.Destinations != nil) && bytes.Equal(h[1:], []byte{0, 0, 0, 0, 0, 0}) {
 		peer, e := exit.UDP(attempt)
 		if e != nil || peer == nil {
 			return
 		}
 		defer peer.Close()
-		if writeFull(s, []byte{1}) != nil || s.SetDeadline(time.Time{}) != nil {
+		if attempt.Err() != nil || writeFull(s, []byte{1}) != nil || s.SetDeadline(time.Time{}) != nil {
 			return
 		}
 		packet := &Packets{c: s}
+		if h[0] == codecUDPExtended {
+			packet.extended = true
+			packet.node = &destinationSession{ctx: ctx, policy: *exit.Destinations}
+		}
 		if socket, ok := peer.(AddrPortExit); ok {
 			pump(ctx, func() { _ = peer.Close(); _ = s.Close() },
 				func() { copyNodePackets(ctx, packet, socket, true, exit.Pay) },
@@ -472,11 +519,11 @@ func copyDatagrams(ctx context.Context, to, from DatagramExit, up bool, pay func
 		var a netip.AddrPort
 		if !checkedSource || localDestination {
 			a, e = netip.ParseAddrPort(addr)
-			if e != nil || !allowed(a) {
+			if e != nil || !dst.acceptsSource(a) {
 				return
 			}
 		}
-		if !pay(up, len(b)) {
+		if !pay(up, len(b)) || ctx.Err() != nil {
 			return
 		}
 		if localDestination {

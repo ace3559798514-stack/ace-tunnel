@@ -1,0 +1,11 @@
+region,udp_payload_bytes,requests_sent,requests_seen_at_node,matched_echoes,median_rtt_ms,max_rtt_ms
+Singapore,96,40,40,35,78.0,188.0
+Singapore,1100,40,40,33,78.0,203.0
+Singapore,1280,40,40,32,78.0,234.0
+Singapore,1344,40,40,35,78.0,235.0
+Singapore,1413,40,40,40,78.0,172.0
+Hong Kong,96,40,40,5,32.0,47.0
+Hong Kong,1100,40,40,5,46.0,47.0
+Hong Kong,1280,40,40,7,31.0,47.0
+Hong Kong,1344,40,40,6,32.0,47.0
+Hong Kong,1413,40,40,3,32.0,47.0

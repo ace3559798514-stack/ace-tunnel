@@ -1,5 +1,3 @@
-//go:build adaptivepaths
-
 package fusionnet
 
 import (
@@ -16,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 )
 
 func loopOffer(p *localPeer, network string, count *atomic.Int32) Candidate {

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"ace.local/loopback/fusion"
-	"github.com/pion/dtls/v3"
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
+	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
 )
 
 const (
@@ -47,14 +47,14 @@ func negotiated(c *dtls.Conn) bool {
 	return ok && state.NegotiatedProtocol == Protocol
 }
 
-// Only the issuing manager can opt into this path. No DNS redirects, default
-// proxy, custom CA or insecure certificate option in the packaged client.
+// Dial retains the original UDP-only example endpoint and system roots.
+// Use NewSelector and Selector.Dial for a configured node.
 func Dial(ctx context.Context, ip netip.Addr, ticket string, open OpenSocket) (*Client, error) {
 	return dial(ctx, ip, ticket, open, nil)
 }
 
 func dial(ctx context.Context, ip netip.Addr, ticket string, open OpenSocket, roots *x509.CertPool) (*Client, error) {
-	if ctx == nil || !ip.IsValid() || open == nil || !ticketForm.MatchString(ticket) {
+	if ctx == nil || !validNodeIP(ip) || open == nil || !ticketForm.MatchString(ticket) {
 		return nil, errPolicy
 	}
 	setup, cancel := context.WithTimeout(ctx, setupTimeout)
@@ -63,8 +63,9 @@ func dial(ctx context.Context, ip netip.Addr, ticket string, open OpenSocket, ro
 	if _, e := rand.Read(id[:]); e != nil {
 		return nil, e
 	}
+	ep := EndpointConfig{ServerName: Name, FirstPort: FirstPort, RootCAs: roots}
 	if adaptivePaths {
-		return dialSelected(ctx, setup, open, ip, roots, ticket, id)
+		return dialSelected(ctx, setup, open, ip, ep, ticket, id)
 	}
 	paths := make([]*dtls.Conn, PathCount)
 	var workers sync.WaitGroup
@@ -73,7 +74,7 @@ func dial(ctx context.Context, ip netip.Addr, ticket string, open OpenSocket, ro
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			c, e := openPath(setup, open, ip, roots, ticket, id, index)
+			c, e := openPath(setup, open, ip, ep, ticket, id, index)
 			if e != nil {
 				errs <- e
 				cancel()
@@ -111,16 +112,19 @@ func dial(ctx context.Context, ip netip.Addr, ticket string, open OpenSocket, ro
 
 const joinSize = 2 + 16 + 43
 
-func openPath(ctx context.Context, open OpenSocket, ip netip.Addr, roots *x509.CertPool, ticket string, id [16]byte, index int) (*dtls.Conn, error) {
-	c, err := handshakePath(ctx, open, ip, roots, index)
+func openPath(ctx context.Context, open OpenSocket, ip netip.Addr, ep EndpointConfig, ticket string, id [16]byte, index int) (*dtls.Conn, error) {
+	c, err := handshakePath(ctx, open, ip, ep, index)
 	if err != nil {
 		return nil, err
 	}
 	return joinPath(ctx, c, ticket, id, index, PathCount)
 }
 
-func handshakePath(ctx context.Context, open OpenSocket, ip netip.Addr, roots *x509.CertPool, index int) (*dtls.Conn, error) {
-	dst := net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, FirstPort+uint16(index)))
+func handshakePath(ctx context.Context, open OpenSocket, ip netip.Addr, ep EndpointConfig, index int) (*dtls.Conn, error) {
+	if index < 0 || index >= PathCount || open == nil || !validNodeIP(ip) || ep.ServerName == "" {
+		return nil, errPolicy
+	}
+	dst := net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(ep.FirstPort+index)))
 	pc, e := open(dst)
 	if e != nil {
 		return nil, e
@@ -128,12 +132,15 @@ func handshakePath(ctx context.Context, open OpenSocket, ip netip.Addr, roots *x
 	if pc == nil {
 		return nil, errPeer
 	}
-	if PathCount > 3 {
-		dst = net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, FirstPort+uint16(index%3)))
-	}
 	cfg := secureConfig()
-	cfg.ServerName = Name
-	cfg.RootCAs = roots
+	cfg.ServerName = ep.ServerName
+	cfg.RootCAs = ep.RootCAs
+	cfg.VerifyPeerCertificate = func(_ [][]byte, verified [][]*x509.Certificate) error {
+		if len(verified) == 0 {
+			return errPeer
+		}
+		return nil
+	}
 	c, e := dtls.Client(pc, dst, cfg)
 	if e != nil {
 		_ = pc.Close()
@@ -277,6 +284,7 @@ func (p *pending) close() {
 // Acceptor never listens by itself. Input is already authenticated by the
 // DTLS server and only a complete group can claim a manager-issued ticket.
 type Acceptor struct {
+	endpoint  *EndpointConfig
 	mu        sync.Mutex
 	pending   map[[16]byte]*pending
 	closed    bool
@@ -288,11 +296,15 @@ type Acceptor struct {
 }
 
 func NewAcceptor(ctx context.Context, auth Authorize, h fusion.Hooks) *Acceptor {
+	return newAcceptor(ctx, auth, h, nil)
+}
+
+func newAcceptor(ctx context.Context, auth Authorize, h fusion.Hooks, endpoint *EndpointConfig) *Acceptor {
 	if ctx == nil || auth == nil {
 		return nil
 	}
 	life, cancel := context.WithCancel(ctx)
-	a := &Acceptor{pending: map[[16]byte]*pending{}, authorize: auth, hooks: h, ctx: life, cancel: cancel, active: make(chan struct{}, 4)}
+	a := &Acceptor{endpoint: endpoint, pending: map[[16]byte]*pending{}, authorize: auth, hooks: h, ctx: life, cancel: cancel, active: make(chan struct{}, 4)}
 	context.AfterFunc(life, a.Close)
 	return a
 }

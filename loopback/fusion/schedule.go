@@ -1,7 +1,7 @@
 package fusion
 
 import (
-	t "ace.local/transport/transport"
+	t "github.com/ace3559798514-stack/ace-tunnel/transport"
 	"time"
 )
 
@@ -54,7 +54,7 @@ func (p *lane) quota(k int) (uint32, int) {
 	if k == 0 {
 		return 0, 0
 	}
-	allowance := min(5376, max(2*k*quantum, int(1.55*p.s.Model().Window))) - (p.queued - int(p.s.ConfirmedBytes()/t.Payload))
+	allowance := queueBudget(k, p.s.Model()) - (p.queued - int(p.s.ConfirmedBytes()/t.Payload))
 	if allowance <= 0 {
 		return 0, 0
 	}
@@ -66,6 +66,42 @@ func (p *lane) quota(k int) (uint32, int) {
 		}
 	}
 	return 0, 0
+}
+
+// At a two-record congestion window, 50 queued records cost 25 round trips
+// before a new DNS open or TLS flight can even get to the wire. Let the mux
+// apply backpressure earlier in recovery. Leave startup and bulk unchanged.
+func queueBudget(k int, m t.Model) int {
+	budget := min(5376, max(2*k*quantum, int(1.55*m.Window)))
+	if m.MinRTT > 0 && m.Window < 24 {
+		return min(budget, max(4, int(2*m.Window)+2))
+	}
+	return budget
+}
+
+// A SYN, window update, small DNS request and FIN are ordinary bytes on
+// this ordered link. Combine already queued tiny writes into one record.
+// Never wait to fill a record, fragment a bulk write, or change byte order.
+func coalesceReady(front *chunk, offset int, in <-chan *chunk) *chunk {
+	if front.n-offset >= useful || len(in) == 0 {
+		return nil
+	}
+	for range 12 {
+		select {
+		case next := <-in:
+			if next == nil {
+				return nil
+			}
+			if next.n > useful-(front.n-offset) || next.n > len(front.data)-front.n {
+				return next
+			}
+			front.n += copy(front.data[front.n:], next.data[:next.n])
+			chunks.Put(next)
+		default:
+			return nil
+		}
+	}
+	return nil
 }
 
 type scheduler struct {
@@ -203,7 +239,15 @@ func (l *Link) send() error {
 	}
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
-	var front *chunk
+	var front, ahead *chunk
+	defer func() {
+		if front != nil {
+			chunks.Put(front)
+		}
+		if ahead != nil {
+			chunks.Put(ahead)
+		}
+	}()
 	var offset int
 	var saved notice
 	var haveNotice, returnCredit bool
@@ -261,6 +305,9 @@ func (l *Link) send() error {
 					break
 				}
 			}
+			if ahead == nil {
+				ahead = coalesceReady(front, offset, l.upload)
+			}
 			used, e := s.enqueue(now, front.data[offset:front.n])
 			if e != nil {
 				return e
@@ -271,7 +318,7 @@ func (l *Link) send() error {
 			offset += used
 			if offset == front.n {
 				chunks.Put(front)
-				front = nil
+				front, ahead = ahead, nil
 				offset = 0
 			}
 		}

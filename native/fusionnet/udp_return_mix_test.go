@@ -1,5 +1,3 @@
-//go:build adaptivepaths && splitflows && nativecover && compactpayload && !tenpaths && !singletrial
-
 package fusionnet
 
 import (
