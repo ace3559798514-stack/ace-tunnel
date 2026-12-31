@@ -116,8 +116,14 @@ func newGroupClient[T managedLink](links []T) (*Client, error) {
 			c.load.quality = append(c.load.quality, q)
 		}
 	}
-	for _, l := range links {
+	for i, l := range links {
 		watch := &observedLink{managedLink: l}
+		// Only a multi-lane ordered stream needs this queue hint.
+		// Datagram lanes keep their own receive-gap detector.
+		if len(links) > 1 && len(c.load.quality) == 0 {
+			watch.writeOrigin = time.Now()
+			c.load.output[i] = watch
+		}
 		cfg := groupConfig(len(links))
 		// Two stalled readers should leave room for DNS and other sites.
 		cfg.MaxStreamBuffer = min(cfg.MaxStreamBuffer, cfg.MaxReceiveBuffer/3)
@@ -194,7 +200,11 @@ func (c *Client) open(init []byte) (net.Conn, error) {
 		return nil, e
 	}
 	opened = true
-	return &streamLease{Conn: s, free: free}, nil
+	lease := &streamLease{Conn: s, free: free}
+	if init[0] == codecTCP || init[0] == codecTCPExtended {
+		lease.upload, _ = monitor.managedLink.(uploadQuality)
+	}
+	return lease, nil
 }
 func (c *Client) TCP(addr string) (net.Conn, error) {
 	a, e := netip.ParseAddrPort(addr)

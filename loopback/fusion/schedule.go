@@ -315,6 +315,9 @@ func (l *Link) send() error {
 			if used == 0 {
 				break
 			}
+			if l.hooks.ClientUpload {
+				l.unassigned.Add(-int64(used))
+			}
 			offset += used
 			if offset == front.n {
 				chunks.Put(front)

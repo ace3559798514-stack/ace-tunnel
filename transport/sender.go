@@ -745,6 +745,9 @@ func (s *Sender) lossDue(o *outstanding) time.Duration {
 			wait = min(wait, max(55*time.Millisecond, margin, c.RTT+grace))
 		}
 	}
+	if o.retries == 0 && o.frame.Kind == Stream && o.sent < s.control.floorTrack.retryUntil && s.control.smallLane() && s.countActive() <= 10 {
+		wait = max(wait, s.control.floorTrack.retryFloor)
+	}
 	if o.frame.PN < s.highs[2] {
 		if s.control.opt.Recovery {
 			// Three distinct higher confirmations are evidence of a gap. Wait for

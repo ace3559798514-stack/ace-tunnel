@@ -100,7 +100,7 @@ func dial(ctx context.Context, ip netip.Addr, ticket string, open OpenSocket, ro
 		stop()
 		return nil, setup.Err()
 	}
-	stream, e := groupLinks(ctx, paths, linkPolicy(fusion.Hooks{Startup: func(i int, msg []byte) (bool, error) {
+	stream, e := groupLinks(ctx, paths, linkPolicy(fusion.Hooks{ClientUpload: true, Startup: func(i int, msg []byte) (bool, error) {
 		return len(msg) == 2 && msg[0] == 0xac && msg[1] == byte(i), nil
 	}}, PathCount))
 	if e != nil {

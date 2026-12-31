@@ -4,6 +4,8 @@ ACE Tunnel is a Go transport for TCP streams and UDP datagrams on lossy networks
 
 Visit the [ACE Tunnel website](https://vpn.acexia.xyz/) for interactive route selection examples and benchmark charts in English and Simplified Chinese.
 
+**[Core v0.106.1](CHANGELOG.md#v01061)** improves recovery after an increase in UDP latency and gives short requests more opportunities to send during large uploads. The wire profile remains v106. Update both endpoints to get recovery in both directions.
+
 [Configure a node](ENDPOINTS.md) · [Issue tickets](SELFHOST.md) · [Protocol overview](PROTOCOL.md) · [Public network loss measurements](benchmarks/path-loss.md) · [Windows benchmark](benchmarks/README.md)
 
 ## How ACE connects

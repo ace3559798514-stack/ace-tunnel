@@ -78,6 +78,7 @@ func (s *Sender) applyMask(now time.Duration, f Frame) {
 		s.ageMasks(high)
 	}
 	var sample, sentAtEdge time.Duration
+	var cleanRTT, lateAge time.Duration
 	count, size := 0, 0
 	fresh := 0
 	var proof time.Duration
@@ -121,6 +122,11 @@ func (s *Sender) applyMask(now time.Duration, f Frame) {
 			}
 			if sample == 0 && s.canTime(o, pn) {
 				sample = now - o.sent
+				if o.retries == 0 && o.frame.Kind == Stream {
+					cleanRTT = sample
+				}
+			} else if o.retries == 1 && !o.redundant && o.frame.Kind == Stream && pn == o.priorPN[0] {
+				lateAge = now - o.first
 			}
 			if s.control.conserve {
 				s.control.ack(now, Header+len(o.frame.Data))
@@ -164,6 +170,14 @@ func (s *Sender) applyMask(now time.Duration, f Frame) {
 		}
 		s.control.ackCount(now, count, size)
 		s.restoreCredit()
+		if s.control.opt.IndependentPath && s.control.Window <= 10 && s.countActive()+count <= 10 {
+			if lateAge > 0 {
+				s.control.lateOriginal(now, lateAge)
+			}
+			s.control.observeFloor(now, cleanRTT)
+		} else if s.control.floorTrack.count != 0 || s.control.floorTrack.lateAt != 0 {
+			s.control.resetFloorEvidence()
+		}
 	}
 	if sample > 0 {
 		s.control.sample(sample)

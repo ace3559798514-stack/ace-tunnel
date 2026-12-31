@@ -183,6 +183,7 @@ func (s *Session) SetPressure(now time.Duration, p Pressure) error {
 	}
 	s.tx.control.conserve = p == Conserve
 	if p == Conserve {
+		s.tx.control.resetFloorEvidence()
 		s.tx.control.ActiveFlows = 1
 	}
 	return nil

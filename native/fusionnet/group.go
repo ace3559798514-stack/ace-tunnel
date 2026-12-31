@@ -2,13 +2,14 @@ package fusionnet
 
 import (
 	"context"
+	"io"
 	"net"
 	"sync"
 	"time"
 
+	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 	"github.com/ace3559798514-stack/ace-tunnel/loopback/fusion"
 	t "github.com/ace3559798514-stack/ace-tunnel/transport"
-	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
 	"github.com/sagernet/smux"
 )
 
@@ -22,12 +23,14 @@ type laneLoad struct {
 	peak    int
 	report  func(int)
 	quality []receiveQuality
+	output  [max(3, PathCount)]*observedLink
 	pending [max(3, PathCount)]int
 	waiting [max(3, PathCount)]time.Time
 	until   [max(3, PathCount)]time.Time
 }
 
 type receiveQuality interface{ ReceiveBlocked(time.Time) bool }
+type uploadQuality interface{ UploadBacklogged() bool }
 
 // Only a new flow is steered. Never replay application data, issue a probe or
 // switch the established route. Keep normal load balancing if every path lags.
@@ -44,12 +47,17 @@ func (l *laneLoad) least(limit, all int, now time.Time, load [max(3, PathCount)]
 		if i >= limit && healthy >= 0 {
 			break
 		}
-		// A pending stream open is measurable on both transports. Only the
-		// additional datagram receive-gap hint needs a fusion receiver.
-		if now.Before(l.until[i]) ||
-			l.pending[i] > 0 && now.Sub(l.waiting[i]) >= 480*time.Millisecond ||
-			len(l.quality) == all && l.quality[i].ReceiveBlocked(now) {
+		// Check pending opens and sustained socket writes. A datagram
+		// sender can also build up a backlog with no receive gap.
+		if now.Before(l.until[i]) || l.output[i].writeBacklogged(now) ||
+			l.pending[i] > 0 && now.Sub(l.waiting[i]) >= 480*time.Millisecond {
 			continue
+		}
+		if len(l.quality) == all {
+			q := l.quality[i]
+			if u, ok := q.(uploadQuality); (ok && u.UploadBacklogged()) || q.ReceiveBlocked(now) {
+				continue
+			}
 		}
 		if healthy < 0 || load[i] < load[healthy] {
 			healthy = i
@@ -117,7 +125,55 @@ func (l *laneLoad) acquire(paths int, control bool) (int, func()) {
 
 type streamLease struct {
 	net.Conn
-	free func()
+	free    func()
+	upload  uploadQuality
+	writeMu sync.Mutex // one application write across all of its turns
+	limited bool
+}
+
+// Preserve the default 32 KiB smux turn on a fast sender. After an actual
+// slow write with queued bytes, yield every eight ordered records (including
+// the 8-byte smux header). Recheck between turns even for one large Write.
+// No application data is replayed and no timeout is changed.
+func (s *streamLease) Write(p []byte) (int, error) {
+	const short = 8*t.OrderedData - 8
+	if s.upload == nil {
+		return s.Conn.Write(p)
+	}
+	// Short concurrent writes must not slip in between chunks. Reads,
+	// Close and all deadline setters continue directly to the connection.
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if len(p) <= short {
+		return s.Conn.Write(p)
+	}
+	total := 0
+	for len(p) > 0 {
+		limit := copyChunk
+		if s.limited {
+			limit = short
+		}
+		size := min(len(p), limit)
+		start := time.Now()
+		n, err := s.Conn.Write(p[:size:size])
+		total += n
+		if err != nil {
+			return total, err
+		}
+		if n != size {
+			return total, io.ErrShortWrite
+		}
+		if size >= short {
+			wait := time.Since(start)
+			if wait >= 60*time.Millisecond && s.upload.UploadBacklogged() {
+				s.limited = true
+			} else if limit == short && wait < 8*time.Millisecond {
+				s.limited = false
+			}
+		}
+		p = p[n:]
+	}
+	return total, nil
 }
 
 func (s *streamLease) Close() error { defer s.free(); return s.Conn.Close() }

@@ -195,7 +195,7 @@ func dialSelected(ctx, setup context.Context, open OpenSocket, ip netip.Addr, ep
 	if setup.Err() != nil {
 		return nil, setup.Err()
 	}
-	h := linkPolicy(fusion.Hooks{}, code)
+	h := linkPolicy(fusion.Hooks{ClientUpload: true}, code)
 	h.Startup = func(pos int, msg []byte) (bool, error) {
 		return len(msg) == 2 && msg[0] == 0xac && int(msg[1]) == ids[pos], nil
 	}

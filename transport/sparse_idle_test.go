@@ -18,6 +18,7 @@ type sparseTraffic struct {
 	requests, drop, dropACK int
 	gap                     time.Duration
 	jitter                  bool
+	delayStep               time.Duration
 }
 
 // One long-lived, ring-fed stream. A short request every two seconds for
@@ -34,7 +35,7 @@ func (tr sparseTraffic) run(t *testing.T, seed, burst int, impaired, disableIdle
 	rcv := Sustained()
 	rcv.ProbeSparse, rcv.RelaxACK = true, true
 	s, r := NewSender(opt, 5*time.Minute), NewReceiver(rcv, 5*time.Minute)
-	id, err := s.Begin(0, 288*Payload, false)
+	id, err := s.Begin(0, max(288, 2*burst)*Payload, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +131,11 @@ func (tr sparseTraffic) run(t *testing.T, seed, burst int, impaired, disableIdle
 				if err != nil {
 					t.Fatal(err)
 				}
-				forward = arrive(forward, now+36*time.Millisecond, b)
+				delay := 36 * time.Millisecond
+				if now >= start-6*gap {
+					delay += tr.delayStep
+				}
+				forward = arrive(forward, now+delay, b)
 			}
 			return nil
 		})
@@ -151,6 +156,20 @@ func (tr sparseTraffic) run(t *testing.T, seed, burst int, impaired, disableIdle
 	}
 	t.Fatal("stalled", seed, tr, written, received, now)
 	return result
+}
+
+// A path change late in a sparse session used to pin the sender to two
+// records. The larger step also tests late original ACKs following a retry.
+func TestSparsePathStep(t *testing.T) {
+	for _, d := range []time.Duration{15 * time.Millisecond, 50 * time.Millisecond, 95 * time.Millisecond} {
+		tr := sparseTraffic{requests: 40, gap: 2 * time.Second, delayStep: d}
+		for seed := 0; seed < 4; seed++ {
+			r := tr.run(t, seed, 220, true, false)
+			if r.burst > 6*time.Second {
+				t.Fatalf("step=%s seed=%d outstanding window=%d burst=%s retries=%d", d, seed, r.preWindow, r.burst, r.retries)
+			}
+		}
+	}
 }
 
 func TestSparseAsymmetric(t *testing.T) {

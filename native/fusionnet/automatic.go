@@ -690,7 +690,7 @@ func (s *Selector) dial(ctx context.Context, offers []Candidate, mode, ticket st
 		for i, p := range paths {
 			packets[i] = p.conn.(*dtls.Conn)
 		}
-		h := linkPolicy(fusion.Hooks{}, code)
+		h := linkPolicy(fusion.Hooks{ClientUpload: true}, code)
 		h.Startup = func(i int, msg []byte) (bool, error) {
 			return len(msg) == 2 && msg[0] == 0xac && int(msg[1]) == slots[i], nil
 		}

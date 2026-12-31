@@ -24,6 +24,8 @@ type observedLink struct {
 	lastMiss     time.Time
 	writeEpoch   uint64
 	writeSince   time.Time
+	writeOrigin  time.Time
+	writeStart   atomic.Int64
 }
 
 func (l *observedLink) Read(p []byte) (int, error) {
@@ -35,10 +37,28 @@ func (l *observedLink) Read(p []byte) (int, error) {
 }
 
 func (l *observedLink) Write(p []byte) (int, error) {
+	if !l.writeOrigin.IsZero() {
+		l.writeStart.Store(time.Since(l.writeOrigin).Nanoseconds() + 1)
+	}
 	l.writes.Add(1)
 	n, err := l.managedLink.Write(p)
 	l.writes.Add(1)
+	if !l.writeOrigin.IsZero() {
+		l.writeStart.Store(0)
+	}
 	return n, err
+}
+
+// smux serializes writes. A SYN issued behind an already blocked write
+// must wait for it too. Reuse the outstanding-open threshold only for
+// picking a new lane, never as a health failure or a data timeout.
+func (l *observedLink) writeBacklogged(now time.Time) bool {
+	if l == nil {
+		return false
+	}
+	start := l.writeStart.Load()
+	return start > 0 && now.Sub(l.writeOrigin)-time.Duration(start-1) >= 480*time.Millisecond &&
+		l.writeStart.Load() == start
 }
 
 func (l *observedLink) observe(now time.Time) {

@@ -91,11 +91,20 @@ func (l *Link) Write(b []byte) (int, error) {
 		x := chunks.Get().(*chunk)
 		x.n = copy(x.data[:], b[n:])
 		count := x.n
+		if l.hooks.ClientUpload {
+			l.unassigned.Add(int64(count))
+		}
 		select {
 		case <-l.ctx.Done():
+			if l.hooks.ClientUpload {
+				l.unassigned.Add(-int64(count))
+			}
 			chunks.Put(x)
 			return n, net.ErrClosed
 		case <-timeout:
+			if l.hooks.ClientUpload {
+				l.unassigned.Add(-int64(count))
+			}
 			chunks.Put(x)
 			return n, os.ErrDeadlineExceeded
 		case l.upload <- x:

@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	t "github.com/ace3559798514-stack/ace-tunnel/transport"
 	"github.com/ace3559798514-stack/ace-tunnel/deps/pion-dtls"
+	t "github.com/ace3559798514-stack/ace-tunnel/transport"
 )
 
 const (
@@ -43,26 +43,30 @@ type Hooks struct {
 	StreamLimit int
 	// Bound retransmission storage on a high-count independent link.
 	SlotBlocks int
+	// ClientUpload bounds the queue before record numbering on a client
+	// sending interactive and bulk application streams together.
+	ClientUpload bool
 }
 
 type Link struct {
-	rmu, wmu  sync.Mutex
-	rd, wd    *deadline.Deadline
-	reported  uint64
-	paths     []*dtls.Conn
-	hooks     Hooks
-	start     time.Time
-	ctx       context.Context
-	cancel    context.CancelCauseFunc
-	closed    chan struct{}
-	workers   sync.WaitGroup
-	ready     chan struct{}
-	delivered atomic.Uint64
-	gapSince  atomic.Int64
-	consume   chan struct{}
-	notices   chan notice
-	upload    chan *chunk
-	queue     reorder
+	rmu, wmu   sync.Mutex
+	rd, wd     *deadline.Deadline
+	reported   uint64
+	paths      []*dtls.Conn
+	hooks      Hooks
+	start      time.Time
+	ctx        context.Context
+	cancel     context.CancelCauseFunc
+	closed     chan struct{}
+	workers    sync.WaitGroup
+	ready      chan struct{}
+	delivered  atomic.Uint64
+	gapSince   atomic.Int64
+	consume    chan struct{}
+	notices    chan notice
+	upload     chan *chunk
+	unassigned atomic.Int64
+	queue      reorder
 }
 
 type chunk struct {
@@ -71,6 +75,20 @@ type chunk struct {
 }
 
 var chunks = sync.Pool{New: func() any { return new(chunk) }}
+
+func uploadQueue(h Hooks) chan *chunk {
+	// Keep room for another complete smux frame while the sender works.
+	// Twelve 32 KiB frames alone take 12.8 s to drain at 30 KiB/s.
+	if h.ClientUpload {
+		return make(chan *chunk, 2)
+	}
+	return make(chan *chunk, 12)
+}
+
+// UploadBacklogged is a passive hint for new streams only. Count bytes
+// waiting for sender credit, including the blocked writer and partial head,
+// not acknowledged traffic or a mere burst of small control frames.
+func (l *Link) UploadBacklogged() bool { return l.unassigned.Load() >= 24*useful }
 
 // New takes ownership of all paths on success. The session's supervising
 // lease MUST cancel ctx on expiry, revocation, loss of clock or logout.
@@ -95,7 +113,7 @@ func New(ctx context.Context, paths []*dtls.Conn, hooks Hooks) (*Link, error) {
 	life, cancel := context.WithCancelCause(ctx)
 	l := &Link{rd: deadline.New(), wd: deadline.New(), paths: append([]*dtls.Conn(nil), paths...), hooks: hooks, start: time.Now(),
 		ctx: life, cancel: cancel, closed: make(chan struct{}), ready: make(chan struct{}, 1),
-		consume: make(chan struct{}, 1), notices: make(chan notice, 256), upload: make(chan *chunk, 12)}
+		consume: make(chan struct{}, 1), notices: make(chan notice, 256), upload: uploadQueue(hooks)}
 	l.workers.Add(1 + len(paths))
 	go l.run(l.send)
 	for i := range l.paths {

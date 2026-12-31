@@ -122,6 +122,7 @@ type Model struct {
 	Group, ActiveFlows           int
 }
 type controller struct {
+	floorTrack      floorTrack
 	grouping        groupEvidence
 	verifiedService verifiedService
 	hy2             fusionClock
@@ -184,7 +185,10 @@ func (c *controller) sample(r time.Duration) {
 	if r > c.MinRTT+c.MinRTT/6 {
 		c.reorderBudget = 128
 	}
-	c.MinRTT = min(c.MinRTT, r)
+	if r < c.MinRTT {
+		c.MinRTT = r
+		c.resetFloorEvidence()
+	}
 	if c.opt.Fusion && !c.startup.done {
 		c.fitFirstRTT(r)
 	}
